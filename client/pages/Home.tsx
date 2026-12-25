@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { GameMeta, RoomView } from '../../shared/types.ts';
 import { report, send, useStore, watchLobby } from '../store.ts';
 import { go } from '../router.ts';
@@ -10,19 +10,28 @@ export async function enter(event: string, payload: object) {
   go(`/room/${room.code}`);
 }
 
-function GameTile({ game }: { game: GameMeta }) {
-  const { art, color } = gameArt(game.id);
+export function Hero({ children, wide = '/art/hero.webp' }: { children?: ReactNode; wide?: string }) {
   return (
-    <article className="game" style={{ background: color }}>
-      <div className="game-art">{art}</div>
-      <div className="game-info">
-        <h2>{game.name}</h2>
-        <p>{game.tagline}</p>
-        <p className="game-facts">{game.minPlayers}–{game.maxPlayers} คน {game.mode === 'turn-based' ? 'ผลัดกันเล่น' : 'เล่นพร้อมกัน'}</p>
-        <div className="game-actions">
-          <Button kind="main" onClick={() => enter('room:create', { gameId: game.id })}>เปิดห้อง</Button>
-          <Button onClick={() => enter('room:quick', { gameId: game.id })}>หาคู่เล่นเลย</Button>
-        </div>
+    <section className="hero">
+      <picture><source media="(max-width: 639px)" srcSet="/art/hero-m.webp" /><img src={wide} alt="" /></picture>
+      <div className="hero-copy">
+        <h1><span className="hero-title">Lenkabphuean</span><span className="hero-sub">เล่นเกมออนไลน์ สนุกไปด้วยกัน!</span></h1>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+function GameTile({ game }: { game: GameMeta }) {
+  return (
+    <article className="game">
+      <img src={gameArt(game.id).image} alt="" width="800" height="560" />
+      <h3>{game.name}</h3>
+      <p>{game.tagline}</p>
+      <div className="game-actions">
+        <span className="pill">{game.minPlayers}–{game.maxPlayers} คน</span>
+        <Button kind="play" onClick={() => enter('room:create', { gameId: game.id })}>สร้างห้อง</Button>
+        <Button kind="plain" onClick={() => enter('room:quick', { gameId: game.id })}>หาคู่เล่น</Button>
       </div>
     </article>
   );
@@ -39,27 +48,27 @@ export function Home() {
   };
   return (
     <div className="page home">
-      <div className="home-head">
-        <h1>วันนี้เล่นอะไรดี</h1>
+      <Hero>
         <form className="join" onSubmit={join}>
           <label htmlFor="code">มีรหัสห้องแล้ว</label>
           <input id="code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={5} placeholder="เช่น K7M2P" autoCapitalize="characters" autoComplete="off" spellCheck={false} />
           <button className="btn btn-main" type="submit" disabled={code.length !== 5}>เข้าห้อง</button>
         </form>
-      </div>
+      </Hero>
+      <h2 className="section-title">เกมแนะนำ</h2>
       <div className="games">{games.map((g) => <GameTile key={g.id} game={g} />)}</div>
       <section className="open-rooms">
-        <h2>ห้องที่เปิดรับอยู่</h2>
-        {!lobby.length && <p className="muted">ยังไม่มีห้องสาธารณะ กด “หาคู่เล่นเลย” แล้วระบบจะเปิดห้องให้คนอื่นเข้ามา</p>}
+        <h2 className="section-title">ห้องที่เปิดรับอยู่</h2>
+        {!lobby.length && <p className="muted">ยังไม่มีห้องสาธารณะ กด “หาคู่เล่น” แล้วระบบจะเปิดห้องให้คนอื่นเข้ามา</p>}
         <ul>
           {lobby.map((r) => {
-            const { color } = gameArt(r.gameId);
+            const { image } = gameArt(r.gameId);
             return (
               <li key={r.code}>
-                <i style={{ background: color }} />
+                <img src={image} alt="" width="72" height="50" />
                 <div><b>{games.find((g) => g.id === r.gameId)?.name}</b><span>ห้องของ {r.hostName}</span></div>
                 <span className="count">{r.players}/{r.maxPlayers} คน</span>
-                <Button onClick={() => enter('room:join', { code: r.code })}>เข้าร่วม</Button>
+                <Button kind="play" onClick={() => enter('room:join', { code: r.code })}>เข้าร่วม</Button>
               </li>
             );
           })}

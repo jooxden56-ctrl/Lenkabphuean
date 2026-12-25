@@ -5,22 +5,12 @@ import { getState, report, serverNow } from '../store.ts';
 
 export const PLAYER_COLORS = ['#FF5B5B', '#2F7BFF', '#17B26A', '#FFC928', '#9B5CFF', '#FF8A1F', '#12BFD6', '#FF6FB5'];
 export const PLAYER_COLOR_NAMES = ['แดง', 'น้ำเงิน', 'เขียว', 'เหลือง', 'ม่วง', 'ส้ม', 'ฟ้า', 'ชมพู'];
-const INK = '#1B1650';
-
-const FACES: ReactNode[] = [
-  <><circle cx="17" cy="21" r="2.6" /><circle cx="31" cy="21" r="2.6" /><path d="M16 29q8 8 16 0" className="line" /></>,
-  <><path d="M13 21q4-5 8 0M27 21q4-5 8 0" className="line" /><path d="M16 28h16q-1 9-8 9t-8-9z" /></>,
-  <><circle cx="17" cy="21" r="2.6" /><path d="M27 21h8" className="line" /><path d="M18 31q7 4 13-2" className="line" /></>,
-  <><circle cx="17" cy="21" r="5" fill="#fff" /><circle cx="31" cy="21" r="5" fill="#fff" /><circle cx="18" cy="22" r="2.4" /><circle cx="30" cy="22" r="2.4" /><circle cx="24" cy="33" r="3" /></>,
-  <><path d="M12 17h24l-2 8h-8l-2-4-2 4h-8z" /><path d="M18 32h12" className="line" /></>,
-  <><circle cx="17" cy="20" r="2.6" /><circle cx="31" cy="20" r="2.6" /><path d="M15 28q9 6 18 0" className="line" /><path d="M23 31h7v4q-3.5 4-7 0z" fill="#fff" /></>,
-];
+export const AVATAR_NAMES = ['ต้นกล้า', 'มะนาว', 'พาย', 'ลูกพีช', 'ส้มโอ', 'บี๊บ'];
 export function Avatar({ avatar, size = 40, color }: { avatar: AvatarData; size?: number; color?: number }) {
   return (
-    <svg className="avatar" width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
-      <circle cx="24" cy="24" r="23" fill={PLAYER_COLORS[color ?? avatar.color]} />
-      <g fill={INK}>{FACES[avatar.face]}</g>
-    </svg>
+    <span className="avatar" style={{ width: size, height: size, '--c': PLAYER_COLORS[color ?? avatar.color] } as React.CSSProperties}>
+      <img src={`/art/av${avatar.face}.webp`} alt="" width={size} height={size} draggable={false} />
+    </span>
   );
 }
 
@@ -35,7 +25,7 @@ export function Link({ to, className, children, label }: { to: string; className
 
 /** ปุ่มที่รอผลของงานเบื้องหลัง กันกดซ้ำ และแจ้งข้อผิดพลาดให้ */
 export function Button({ onClick, children, kind = 'plain', disabled, label, type = 'button' }: {
-  onClick?: () => unknown; children: ReactNode; kind?: 'main' | 'plain' | 'quiet' | 'danger';
+  onClick?: () => unknown; children: ReactNode; kind?: 'main' | 'go' | 'play' | 'plain' | 'quiet' | 'danger';
   disabled?: boolean; label?: string; type?: 'button' | 'submit';
 }) {
   const [busy, setBusy] = useState(false);

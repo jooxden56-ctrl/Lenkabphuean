@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { COLOR_COUNT, FACE_COUNT, levelOf, xpForLevel, type PlayerStats, type PublicUser } from '../../shared/types.ts';
 import { api, report, setState, signedOut, toast, useStore } from '../store.ts';
 import { go } from '../router.ts';
-import { Avatar, Button, Empty, PLAYER_COLORS, PLAYER_COLOR_NAMES } from '../ui/kit.tsx';
+import { AVATAR_NAMES, Avatar, Button, Empty, PLAYER_COLORS, PLAYER_COLOR_NAMES } from '../ui/kit.tsx';
 import { gameArt } from '../ui/art.tsx';
 
 function Editor({ me }: { me: PublicUser }) {
@@ -19,9 +19,9 @@ function Editor({ me }: { me: PublicUser }) {
     <form className="editor" onSubmit={save}>
       <h2>แต่งตัวละคร</h2>
       <div className="editor-preview"><Avatar avatar={avatar} size={112} /></div>
-      <fieldset><legend>หน้าตา</legend>
+      <fieldset><legend>ตัวละคร</legend>
         {Array.from({ length: FACE_COUNT }, (_, face) => (
-          <button type="button" key={face} aria-pressed={avatar.face === face} aria-label={`หน้าแบบที่ ${face + 1}`} onClick={() => setAvatar({ ...avatar, face })}><Avatar avatar={{ ...avatar, face }} size={44} /></button>
+          <button type="button" key={face} aria-pressed={avatar.face === face} aria-label={AVATAR_NAMES[face]} onClick={() => setAvatar({ ...avatar, face })}><Avatar avatar={{ ...avatar, face }} size={58} /></button>
         ))}
       </fieldset>
       <fieldset><legend>สี</legend>
@@ -50,7 +50,7 @@ export function ProfilePage({ username }: { username: string }) {
   return (
     <div className="page profile">
       <div>
-        <header className="profile-head" style={{ background: PLAYER_COLORS[user.avatar.color] }}>
+        <header className="profile-head" >
           <div className="profile-face"><Avatar avatar={user.avatar} size={120} /></div>
           <div><h1>{user.displayName}</h1><p>@{user.username}</p></div>
         </header>

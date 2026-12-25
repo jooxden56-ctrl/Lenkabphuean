@@ -7,8 +7,9 @@ import { rank, type EngineContext, type GameModule } from './module.ts';
 
 const TURN_MS = 20_000;
 const AWAY_MS = 1_200;
-const PASS_MS = 1_300;
-const FORCED_MOVE_MS = 700;
+const PASS_MS = 1_800;
+// เผื่อเวลาให้ลูกเต๋าบนจอกลิ้งจนหยุดก่อน
+const FORCED_MOVE_MS = 1_300;
 
 interface LudoState {
   arms: number;

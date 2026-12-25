@@ -72,6 +72,8 @@ server/realtime/   ห้อง Socket.IO และการบันทึก�
 server/routes/     REST API
 server/migrations/ SQL รันตามลำดับชื่อไฟล์เมื่อเปิดเซิร์ฟเวอร์
 client/            หน้าเว็บ React
+client/gl/         ตัวเรนเดอร์ WebGL กระดาน Ludo และสนามแข่ง 3 มิติ
+art/               ต้นฉบับภาพตัวละคร รัน art/build.sh เพื่อสร้างภาพใหม่
 ```
 
 PostgreSQL เก็บบัญชี เพื่อน ข้อความส่วนตัว ผลแข่ง เรตติ้ง และคลังคำถาม ส่วน Redis เก็บเซสชัน สถานะออนไลน์ ตัวจำกัดการส่งถี่ แคชตารางคะแนน และสำเนาห้อง ทำให้เกม Ludo และ Quiz เล่นต่อได้หลังเซิร์ฟเวอร์รีสตาร์ต
@@ -81,7 +83,7 @@ PostgreSQL เก็บบัญชี เพื่อน ข้อความ�
 1. สร้าง `server/games/<ชื่อ>.ts` ตามสัญญา `GameModule` ใน `server/games/module.ts` เกมผลัดตาใช้ `wakeAt` ส่วนเกมเรียลไทม์ใช้ `tickMs`
 2. เพิ่มโมดูลในรายการของ `server/games/registry.ts`
 3. สร้างหน้าจอใน `client/games/` แล้วลงทะเบียนใน `SCREENS` ที่ `client/pages/Room.tsx`
-4. เพิ่มภาพประจำเกมใน `client/ui/art.tsx`
+4. เพิ่มภาพประจำเกมใน `public/art` และสีใน `client/ui/art.tsx`
 
 ห้อง แชต การหลุดแล้วกลับ เรตติ้ง และประวัติจะใช้ได้เองโดยไม่ต้องเขียนเพิ่ม
 

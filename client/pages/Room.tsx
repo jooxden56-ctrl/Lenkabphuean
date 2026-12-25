@@ -14,27 +14,28 @@ const SCREENS: Partial<Record<string, (p: GameProps) => React.JSX.Element | null
 
 const say = (text: string) => send('room:chat', { text });
 
-function Invite({ room }: { room: RoomView }) {
+async function share(room: RoomView) {
+  const url = `${location.origin}/room/${room.code}`;
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    await navigator.share({ title: 'Lenkabphuean', text: `มาเล่นด้วยกัน รหัสห้อง ${room.code}`, url }).catch(() => {});
+    return;
+  }
+  await navigator.clipboard.writeText(url);
+  toast('คัดลอกลิงก์แล้ว');
+}
+
+function InviteFriends({ room }: { room: RoomView }) {
   const friends = useStore((s) => s.friends);
   const [sent, setSent] = useState<string[]>([]);
-  const url = `${location.origin}/room/${room.code}`;
-  const share = async () => {
-    if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-      await navigator.share({ title: 'Lenkabphuean', text: `มาเล่นด้วยกัน รหัสห้อง ${room.code}`, url }).catch(() => {});
-      return;
-    }
-    await navigator.clipboard.writeText(url);
-    toast('คัดลอกลิงก์แล้ว');
-  };
   const free = friends.filter((f) => f.status === 'accepted' && f.online && !room.players.some((p) => p.user.id === f.user.id));
+  if (!free.length) return null;
   return (
-    <section className="invite-box">
-      <div className="code"><span>รหัสห้อง</span><strong>{room.code}</strong></div>
-      <Button onClick={share}>ส่งลิงก์ให้เพื่อน</Button>
+    <section className="panel invite-box">
+      <h2>เพื่อนที่ออนไลน์</h2>
       {free.map((f) => (
         <div className="invite-friend" key={f.user.id}>
-          <Avatar avatar={f.user.avatar} size={32} /><span>{f.user.displayName}</span>
-          <Button kind="quiet" disabled={sent.includes(f.user.id)} onClick={async () => { await send('room:invite', { userId: f.user.id }); setSent([...sent, f.user.id]); }}>
+          <Avatar avatar={f.user.avatar} size={36} /><span>{f.user.displayName}</span>
+          <Button kind="play" disabled={sent.includes(f.user.id)} onClick={async () => { await send('room:invite', { userId: f.user.id }); setSent([...sent, f.user.id]); }}>
             {sent.includes(f.user.id) ? 'ชวนแล้ว' : 'ชวน'}
           </Button>
         </div>
@@ -89,7 +90,7 @@ function Seats({ room, meId, min }: { room: RoomView; meId: string; min: number 
     <ul className="seats">
       {room.players.map((p) => (
         <li key={p.user.id} className={p.connected ? 'seat' : 'seat away'}>
-          <Avatar avatar={p.user.avatar} color={p.color} size={60} />
+          <Avatar avatar={p.user.avatar} color={p.color} size={84} />
           <b>{p.user.displayName}</b>
           <span className={p.ready || p.user.id === room.hostId ? 'seat-state ok' : 'seat-state'}>
             {!p.connected ? 'หลุดการเชื่อมต่อ' : p.user.id === room.hostId ? 'หัวหน้าห้อง' : p.ready ? 'พร้อมแล้ว' : 'ยังไม่พร้อม'}
@@ -137,30 +138,37 @@ function Lobby({ room, meId }: { room: RoomView; meId: string }) {
   const mine = room.players.find((p) => p.user.id === meId);
   const missing = game.minPlayers - room.players.length;
   const waiting = room.players.filter((p) => p.user.id !== room.hostId && !p.ready);
-  const { art, color } = gameArt(room.gameId);
   const hint = missing > 0 ? `ต้องมีอีก ${missing} คนจึงเริ่มได้`
     : waiting.length ? `รอ ${waiting.map((p) => p.user.displayName).join(', ')} กดพร้อม`
     : host ? 'ทุกคนพร้อมแล้ว' : 'รอหัวหน้าห้องกดเริ่ม';
   return (
     <div className="page room">
+      <header className="room-head">
+        <h1>ห้องเกม</h1>
+        <p>รหัสห้อง <strong>{room.code}</strong></p>
+        <Button kind="go" onClick={() => share(room)}>แชร์ลิงก์</Button>
+      </header>
       <div className="room-main">
-        {room.status === 'finished' && room.results
-          ? <Results room={room} meId={meId} />
-          : <header className="room-banner" style={{ background: color }}><div className="game-art">{art}</div><div><h1>{game.name}</h1><p>{game.tagline}</p></div></header>}
-        <Seats room={room} meId={meId} min={game.minPlayers} />
-        <div className="start-bar">
-          <p>{hint}</p>
-          {host
-            ? <Button kind="main" disabled={missing > 0 || waiting.length > 0} onClick={() => send('room:start')}>{room.status === 'finished' ? 'เล่นอีกรอบ' : 'เริ่มเกม'}</Button>
-            : <Button kind={mine?.ready ? 'plain' : 'main'} onClick={() => send('room:ready', { ready: !mine?.ready })}>{mine?.ready ? 'ยกเลิกพร้อม' : 'พร้อมเล่น'}</Button>}
-          <Button kind="quiet" onClick={() => send('room:leave')}>ออกจากห้อง</Button>
+        <div className="room-top">
+          {room.status === 'finished' && room.results
+            ? <Results room={room} meId={meId} />
+            : <section className="panel room-game"><img src={gameArt(room.gameId).image} alt="" width="800" height="560" /><div><h2>{game.name}</h2><p>{game.tagline}</p><span className="pill pill-play">{game.minPlayers}–{game.maxPlayers} คน {game.mode === 'turn-based' ? 'ผลัดกันเล่น' : 'เล่นพร้อมกัน'}</span></div></section>}
+          <section className="panel start-bar">
+            <p>{hint}</p><strong>{room.players.length} / {room.maxPlayers} คน</strong>
+            {host
+              ? <Button kind="go" disabled={missing > 0 || waiting.length > 0} onClick={() => send('room:start')}>{room.status === 'finished' ? 'เล่นอีกรอบ' : 'เริ่มเกม'}</Button>
+              : <Button kind={mine?.ready ? 'plain' : 'go'} onClick={() => send('room:ready', { ready: !mine?.ready })}>{mine?.ready ? 'ยกเลิกพร้อม' : 'พร้อมเล่น'}</Button>}
+            <Button kind="quiet" onClick={() => send('room:leave')}>ออกจากห้อง</Button>
+          </section>
         </div>
-        <Settings room={room} game={game} host={host} />
-        <details className="how"><summary>วิธีเล่น {game.name}</summary><ul>{game.howTo.map((h) => <li key={h}>{h}</li>)}</ul></details>
+        <Seats room={room} meId={meId} min={game.minPlayers} />
+        <section className="panel"><Settings room={room} game={game} host={host} />
+          <details className="how"><summary>วิธีเล่น {game.name}</summary><ul>{game.howTo.map((h) => <li key={h}>{h}</li>)}</ul></details>
+        </section>
       </div>
       <aside className="room-side">
-        <Invite room={room} />
-        <Chat lines={roomLines(room.chat)} onSend={say} placeholder="พิมพ์ถึงคนในห้อง" empty="" />
+        <InviteFriends room={room} />
+        <Chat lines={roomLines(room.chat)} onSend={say} placeholder="พิมพ์ข้อความ" empty="" />
       </aside>
     </div>
   );
@@ -169,6 +177,7 @@ function Lobby({ room, meId }: { room: RoomView; meId: string }) {
 function Playing({ room, meId }: { room: RoomView; meId: string }) {
   const Screen = SCREENS[room.gameId];
   const game = useStore((s) => s.game);
+  const name = useStore((s) => s.games.find((g) => g.id === room.gameId)?.name);
   const [chat, setChat] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const seen = useRef(room.chat.at(-1)?.id);
@@ -184,6 +193,7 @@ function Playing({ room, meId }: { room: RoomView; meId: string }) {
       <div className="stage">
         {Screen && game ? <Screen players={room.players} meId={meId} /> : <p className="splash" role="status">กำลังเตรียมเกม…</p>}
       </div>
+      <h1 className="stage-title"><img src={gameArt(room.gameId).image} alt="" width="46" height="34" />{name}</h1>
       <div className="stage-tools">
         <button className="btn btn-plain chat-toggle" onClick={() => setChat(!chat)} aria-expanded={chat}>แชต{unread && <i className="dot" aria-label="มีข้อความใหม่" />}</button>
         <button className="btn btn-plain" onClick={() => setLeaving(true)}>ออก</button>

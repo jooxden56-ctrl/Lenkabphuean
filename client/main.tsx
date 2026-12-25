@@ -1,8 +1,9 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { boot, send, setState, useStore } from './store.ts';
 import { go, usePath } from './router.ts';
 import { Avatar, Button, Link } from './ui/kit.tsx';
+import { Wordmark } from './ui/art.tsx';
 import { Landing } from './pages/Landing.tsx';
 import { Home } from './pages/Home.tsx';
 import { RoomPage } from './pages/Room.tsx';
@@ -12,7 +13,7 @@ import { HistoryPage } from './pages/History.tsx';
 import { ProfilePage } from './pages/Profile.tsx';
 
 const NAV = [
-  { to: '/', label: 'เกม', icon: <path d="M7 8h10a5 5 0 0 1 4.9 6l-.6 3a2.5 2.5 0 0 1-4.4 1L15 16H9l-1.9 2a2.5 2.5 0 0 1-4.4-1l-.6-3A5 5 0 0 1 7 8zM8 10.5v3M6.5 12h3M15.5 11h.01M17.5 13h.01" /> },
+  { to: '/', label: 'หน้าแรก', icon: <path d="M7 8h10a5 5 0 0 1 4.9 6l-.6 3a2.5 2.5 0 0 1-4.4 1L15 16H9l-1.9 2a2.5 2.5 0 0 1-4.4-1l-.6-3A5 5 0 0 1 7 8zM8 10.5v3M6.5 12h3M15.5 11h.01M17.5 13h.01" /> },
   { to: '/friends', label: 'เพื่อน', icon: <path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6zM16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.5c2.2.7 3.5 2.5 3.5 5.5" /> },
   { to: '/leaderboard', label: 'อันดับ', icon: <path d="M9 20V6h6v14M3 20v-9h6v9M15 20v-6h6v6z" /> },
   { to: '/history', label: 'ประวัติ', icon: <path d="M12 21a9 9 0 1 0-8.5-6M3 20v-5h5M12 7.5V12l3 2" /> },
@@ -34,8 +35,9 @@ function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="shell">
       <header className="top">
-        <Link to="/" className="logo" label="Lenkabphuean หน้าแรก"><img src="/icon.svg" alt="" width="36" height="36" /><b>Lenkabphuean</b></Link>
+        <Link to="/" className="logo" label="Lenkabphuean หน้าแรก"><Wordmark /></Link>
         <nav className="nav" aria-label="เมนูหลัก">{links}</nav>
+        <Bell />
         <Link to={`/u/${me.username}`} className="me" label="โปรไฟล์ของฉัน"><span>{me.displayName}</span><Avatar avatar={me.avatar} size={40} /></Link>
       </header>
       {!online && <p className="offline" role="status">กำลังเชื่อมต่อเซิร์ฟเวอร์อีกครั้ง…</p>}
@@ -43,6 +45,33 @@ function Shell({ children }: { children: ReactNode }) {
         <div className="return"><span>คุณยังอยู่ในห้อง <b>{room.code}</b></span><Button kind="main" onClick={() => go(`/room/${room.code}`)}>กลับเข้าห้อง</Button></div>
       )}
       <main>{children}</main>
+    </div>
+  );
+}
+
+function Bell() {
+  const friends = useStore((s) => s.friends);
+  const [open, setOpen] = useState(false);
+  const path = usePath();
+  useEffect(() => setOpen(false), [path]);
+  const news = friends.filter((f) => f.unread > 0 || f.status === 'incoming');
+  return (
+    <div className="bell">
+      <button onClick={() => setOpen(!open)} aria-expanded={open} aria-label={news.length ? `การแจ้งเตือน ${news.length} รายการ` : 'การแจ้งเตือน'}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6c0 6-2.5 7-2.5 8.5h17C20.5 16 18 15 18 9a6 6 0 0 0-6-6zM9.5 20a2.6 2.6 0 0 0 5 0z" /></svg>
+        {news.length > 0 && <i className="dot">{news.length}</i>}
+      </button>
+      {open && (
+        <div className="bell-list">
+          {!news.length && <p className="muted">ยังไม่มีอะไรใหม่</p>}
+          {news.map((f) => (
+            <Link key={f.user.id} to={f.status === 'incoming' ? '/friends' : `/friends/${f.user.id}`}>
+              <Avatar avatar={f.user.avatar} size={40} />
+              <span><b>{f.user.displayName}</b>{f.status === 'incoming' ? 'ขอเป็นเพื่อนกับคุณ' : `ส่งข้อความถึงคุณ ${f.unread} ข้อความ`}</span>
+            </Link>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

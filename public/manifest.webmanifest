@@ -1,1 +1,1 @@
-{ "name": "Lenkabphuean", "short_name": "Lenkabphuean", "lang": "th", "start_url": "/", "display": "standalone", "background_color": "#E6EEFF", "theme_color": "#2F5BFF", "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
+{ "name": "Lenkabphuean", "short_name": "Lenkabphuean", "lang": "th", "start_url": "/", "display": "standalone", "background_color": "#14124A", "theme_color": "#14124A", "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }

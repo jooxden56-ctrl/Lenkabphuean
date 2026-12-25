@@ -4,13 +4,6 @@ import { report, send, useStore } from '../store.ts';
 import { Avatar, useClock } from '../ui/kit.tsx';
 import type { GameProps } from '../pages/Room.tsx';
 
-const CHOICES = [
-  { color: '#E23B4E', shape: <path d="M12 3l10 18H2z" /> },
-  { color: '#2F5BFF', shape: <path d="M12 2l10 10-10 10L2 12z" /> },
-  { color: '#C77700', shape: <circle cx="12" cy="12" r="10" /> },
-  { color: '#0E8A50', shape: <rect x="3" y="3" width="18" height="18" rx="2" /> },
-];
-
 export function QuizGame({ players, meId }: GameProps) {
   const view = useStore((s) => s.game!.view) as QuizView;
   const now = useClock(100);
@@ -41,31 +34,12 @@ export function QuizGame({ players, meId }: GameProps) {
     : me?.choice === view.answer ? `ถูกต้อง +${me?.gained}` : me?.choice === null ? 'ไม่ทันตอบข้อนี้' : 'ยังไม่ใช่ ข้อหน้าเอาใหม่';
   return (
     <div className="quiz">
-      <div className="quiz-head">
-        <span>ข้อ {view.round + 1} จาก {view.rounds}</span>
-        <span>{QUIZ_CATEGORIES.find((c) => c.value === view.category)?.label}</span>
-      </div>
-      <div className={left < 4000 && open ? 'timer hurry' : 'timer'}><i style={{ width: open ? `${(left / (view.phaseEnd - view.phaseStart)) * 100}%` : '0%' }} /></div>
-      <h2 className="quiz-question">{view.question}</h2>
-      <div className="quiz-choices">
-        {view.choices.map((c, i) => {
-          const state = view.answer === null ? (mine === null ? '' : mine === i ? 'picked' : 'dim') : i === view.answer ? 'right' : mine === i ? 'wrong' : 'dim';
-          return (
-            <button key={`${view.round}-${i}`} className={state} style={{ background: CHOICES[i].color }} aria-disabled={!open || mine !== null} onClick={() => answer(i)}>
-              <svg viewBox="0 0 24 24" aria-hidden="true">{CHOICES[i].shape}</svg>
-              <span>{c}</span>
-              {state === 'right' && <em>คำตอบที่ถูก</em>}{state === 'wrong' && <em>คุณตอบ</em>}
-            </button>
-          );
-        })}
-      </div>
-      <p className="quiz-verdict" role="status">{verdict ?? (mine !== null ? 'ส่งคำตอบแล้ว รอคนอื่น' : ' ')}</p>
       <ol className="quiz-board">
         {board.map((p) => {
           const u = players.find((x) => x.user.id === p.id);
           return (
             <li key={p.id} className={`${p.id === meId ? 'mine' : ''} ${p.left || p.absent ? 'away' : ''} ${p.answered && open ? 'answered' : ''}`}>
-              {u && <Avatar avatar={u.user.avatar} color={u.color} size={36} />}
+              {u && <Avatar avatar={u.user.avatar} color={u.color} size={48} />}
               <b>{p.id === meId ? 'คุณ' : u?.user.displayName ?? 'ออกแล้ว'}</b>
               <span>{p.score.toLocaleString()}</span>
               <small>{p.left ? 'ออกแล้ว' : p.absent ? 'หลุด' : open && p.answered ? 'ตอบแล้ว' : p.gained ? `+${p.gained}` : p.streak > 1 ? `ถูก ${p.streak} ข้อติด` : ''}</small>
@@ -73,6 +47,22 @@ export function QuizGame({ players, meId }: GameProps) {
           );
         })}
       </ol>
+      <div className="quiz-main">
+        <div className="quiz-head"><span>ข้อ {view.round + 1}/{view.rounds}</span><span>{QUIZ_CATEGORIES.find((c) => c.value === view.category)?.label}</span><span>{open ? Math.ceil(left / 1000) : 0} วินาที</span></div>
+        <h2 className="quiz-question">{view.question}</h2>
+        <div className="quiz-choices">
+          {view.choices.map((c, i) => {
+            const state = view.answer === null ? (mine === null ? '' : mine === i ? 'picked' : 'dim') : i === view.answer ? 'right' : mine === i ? 'wrong' : 'dim';
+            return (
+              <button key={`${view.round}-${i}`} className={state} aria-disabled={!open || mine !== null} onClick={() => answer(i)}>
+                <span>{c}</span>{state === 'right' && <em>ถูกต้อง</em>}{state === 'wrong' && <em>คุณตอบ</em>}
+              </button>
+            );
+          })}
+        </div>
+        <div className={left < 4000 && open ? 'timer hurry' : 'timer'}><i style={{ width: open ? `${(left / (view.phaseEnd - view.phaseStart)) * 100}%` : '0%' }} /></div>
+        <p className="quiz-verdict" role="status">{verdict ?? (mine !== null ? 'ส่งคำตอบแล้ว รอคนอื่น' : ' ')}</p>
+      </div>
     </div>
   );
 }
