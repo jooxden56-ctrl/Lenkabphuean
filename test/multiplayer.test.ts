@@ -137,8 +137,16 @@ test('สมาชิก: สมัคร เข้าสู่ระบบ แ�
   await p.http('POST', '/auth/logout');
   p.cookie = cookie;
   assert.equal((await p.http('GET', '/me')).status, 401);
-  const { rows } = await server.db.query('select password_hash from users where id = $1', [p.user.id]);
+  const { rows } = await server.db.query('select password_hash from lenkabphuean.users where id = $1', [p.user.id]);
   assert.match(rows[0].password_hash, /^scrypt\$/);
+});
+
+test('ฐานข้อมูล: ทุกตารางอยู่ใน schema ของตัวเองและเปิด RLS', async () => {
+  const { rows } = await server.db.query(
+    `select n.nspname as schema, c.relname as name, c.relrowsecurity as rls from pg_class c join pg_namespace n on n.oid = c.relnamespace
+     where c.relkind = 'r' and n.nspname in ('public', 'lenkabphuean')`);
+  assert.equal(rows.length, 8);
+  assert.ok(rows.every((r) => r.schema === 'lenkabphuean' && r.rls));
 });
 
 test('ซ็อกเก็ต: ปฏิเสธผู้ที่ไม่ได้เข้าสู่ระบบ', async () => {
@@ -254,7 +262,7 @@ test('Ludo 2 คน: เล่นจนจบ ทุกจอเห็นตร�
 test('Quiz 8 คน: ตอบพร้อมกัน เฉลยไม่หลุดก่อนเวลา และจัดอันดับ', { timeout: 120_000 }, async () => {
   const ps = await makePlayers(8);
   await startMatch(ps, 'quiz', { rounds: 5, seconds: 10 });
-  const { rows } = await server.db.query('select question, choices from quiz_questions');
+  const { rows } = await server.db.query('select question, choices from lenkabphuean.quiz_questions');
   const key = new Map(rows.map((r) => [r.question, r.choices[0]]));
   for (let round = 0; round < 5; round++) {
     await Promise.all(ps.map((p) => until(`ข้อ ${round + 1}`, () => (p.game!.view as QuizView).phase === 'question' && p.game!.view.round === round, 15_000)));

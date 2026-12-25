@@ -35,7 +35,19 @@ npm start                # สร้างตารางในฐานข้�
 
 ต้องใช้โฮสต์ที่รันเซิร์ฟเวอร์ Node.js ค้างไว้ได้และรองรับ WebSocket โฮสต์ไฟล์นิ่งอย่าง GitHub Pages ใช้ไม่ได้
 
-`render.yaml` เตรียมไว้สำหรับ Render: เลือก New > Blueprint แล้วชี้มาที่ repository นี้ ระบบจะสร้างเว็บ PostgreSQL และ Redis ให้ครบ ตรวจเงื่อนไขของแพ็กเกจฟรีก่อนใช้จริง เพราะเซิร์ฟเวอร์อาจหลับเมื่อไม่มีคนใช้ และฐานข้อมูลอาจมีวันหมดอายุ
+### ฐานข้อมูล Supabase
+
+Supabase ใช้เป็น PostgreSQL เท่านั้น ตารางทั้งหมดอยู่ใน schema `lenkabphuean` เซิร์ฟเวอร์สร้างให้เองตอนเปิดครั้งแรก
+
+1. กด **Connect** ในหน้าโปรเจกต์ เลือก **Session pooler** แล้วคัดลอกลิงก์มาใส่ `DATABASE_URL` พร้อมแทนรหัสผ่านฐานข้อมูล
+2. ดาวน์โหลดใบรับรองจาก Database Settings > SSL Configuration แล้ววางเนื้อหาไฟล์ใน `DATABASE_CA_CERT`
+3. ตั้ง `DATABASE_SSL=1`
+
+อย่าเปิด schema `lenkabphuean` ใน Data API และอย่า commit รหัสผ่านลง repository ซึ่งเป็น Public
+
+### เซิร์ฟเวอร์เกมและ Redis
+
+Supabase รันเซิร์ฟเวอร์เกมและ Redis ให้ไม่ได้ สองส่วนนี้จึงต้องอยู่บนโฮสต์อื่น `render.yaml` เตรียมไว้สำหรับ Render: เลือก New > Blueprint แล้วชี้มาที่ repository นี้ จากนั้นกรอก `DATABASE_URL` และ `DATABASE_CA_CERT` ตรวจเงื่อนไขของแพ็กเกจฟรีก่อนใช้จริง เพราะเซิร์ฟเวอร์อาจหลับเมื่อไม่มีคนใช้
 
 บนโฮสต์อื่นให้ใช้ `Dockerfile` และตั้งค่าตาม `.env.example` โดยเมื่อเปิดผ่าน HTTPS ต้องตั้ง `COOKIE_SECURE=1` และ `TRUST_PROXY` ให้ตรงกับจำนวน proxy
 

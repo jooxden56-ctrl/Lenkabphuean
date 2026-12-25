@@ -28,11 +28,11 @@ const xpFor = (placement: number, count: number) => 20 + (count - placement) * 1
 export function saveMatch(db: Db, match: FinishedMatch): Promise<MatchResult[]> {
   return transaction(db, async (tx) => {
     const inserted = await tx.query(
-      `insert into matches (id, game_id, room_code, options, started_at)
+      `insert into lenkabphuean.matches (id, game_id, room_code, options, started_at)
        values ($1, $2, $3, $4, $5) on conflict (id) do nothing`,
       [match.id, match.gameId, match.roomCode, JSON.stringify(match.options), new Date(match.startedAt)]);
     if (inserted.rowCount === 0) {
-      const { rows } = await tx.query('select * from match_players where match_id = $1 order by placement', [match.id]);
+      const { rows } = await tx.query('select * from lenkabphuean.match_players where match_id = $1 order by placement', [match.id]);
       return rows.map((r) => ({
         playerId: r.user_id, placement: r.placement, score: r.score, detail: r.detail ?? undefined,
         ratingBefore: r.rating_before, ratingAfter: r.rating_after, xpGained: r.xp_gained,
@@ -43,8 +43,8 @@ export function saveMatch(db: Db, match: FinishedMatch): Promise<MatchResult[]> 
     const ids = match.standings.map((s) => s.playerId).sort();
     const ratings = new Map<string, number>();
     for (const id of ids) {
-      await tx.query('insert into player_stats (user_id, game_id) values ($1, $2) on conflict do nothing', [id, match.gameId]);
-      const { rows } = await tx.query('select rating from player_stats where user_id = $1 and game_id = $2 for update', [id, match.gameId]);
+      await tx.query('insert into lenkabphuean.player_stats (user_id, game_id) values ($1, $2) on conflict do nothing', [id, match.gameId]);
+      const { rows } = await tx.query('select rating from lenkabphuean.player_stats where user_id = $1 and game_id = $2 for update', [id, match.gameId]);
       ratings.set(id, rows[0].rating);
     }
 
@@ -58,13 +58,13 @@ export function saveMatch(db: Db, match: FinishedMatch): Promise<MatchResult[]> 
     });
     for (const r of [...results].sort((a, b) => (a.playerId < b.playerId ? -1 : 1))) {
       await tx.query(
-        `insert into match_players (match_id, user_id, placement, score, detail, rating_before, rating_after, xp_gained)
+        `insert into lenkabphuean.match_players (match_id, user_id, placement, score, detail, rating_before, rating_after, xp_gained)
          values ($1, $2, $3, $4, $5, $6, $7, $8)`,
         [match.id, r.playerId, r.placement, r.score, r.detail ?? null, r.ratingBefore, r.ratingAfter, r.xpGained]);
       await tx.query(
-        'update player_stats set rating = $3, played = played + 1, wins = wins + $4 where user_id = $1 and game_id = $2',
+        'update lenkabphuean.player_stats set rating = $3, played = played + 1, wins = wins + $4 where user_id = $1 and game_id = $2',
         [r.playerId, match.gameId, r.ratingAfter, r.placement === 1 ? 1 : 0]);
-      await tx.query('update users set xp = xp + $2 where id = $1', [r.playerId, r.xpGained]);
+      await tx.query('update lenkabphuean.users set xp = xp + $2 where id = $1', [r.playerId, r.xpGained]);
     }
     return results;
   });

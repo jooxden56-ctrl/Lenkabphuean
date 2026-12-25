@@ -12,6 +12,7 @@ export interface Config {
   port: number;
   databaseUrl: string;
   databaseSsl: 'off' | 'verify' | 'no-verify';
+  databaseCa?: string;
   redisUrl: string;
   cookieSecure: boolean;
   trustProxy: number;
@@ -22,6 +23,8 @@ export const loadConfig = (): Config => ({
   databaseUrl: required('DATABASE_URL'),
   databaseSsl: process.env.DATABASE_SSL === '1' ? 'verify'
     : process.env.DATABASE_SSL === 'no-verify' ? 'no-verify' : 'off',
+  // บางโฮสต์เก็บค่าหลายบรรทัดไม่ได้ จึงยอมรับ \n แบบตัวอักษรด้วย
+  databaseCa: process.env.DATABASE_CA_CERT?.replaceAll('\\n', '\n') || undefined,
   redisUrl: required('REDIS_URL'),
   cookieSecure: process.env.COOKIE_SECURE === '1',
   trustProxy: Number(process.env.TRUST_PROXY ?? 0),

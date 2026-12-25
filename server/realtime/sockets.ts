@@ -112,7 +112,7 @@ export function attachSockets(io: Server, deps: { db: Db; redis: Cache; sessions
       await rateLimit(redis, `chat:${userId}`, 8, 10, 'ส่งข้อความเร็วเกินไป รอสักครู่');
       const id = randomUUID();
       const { rows } = await db.query(
-        'insert into direct_messages (id, sender_id, recipient_id, body) values ($1, $2, $3, $4) returning created_at',
+        'insert into lenkabphuean.direct_messages (id, sender_id, recipient_id, body) values ($1, $2, $3, $4) returning created_at',
         [id, userId, p.userId, body]);
       const message = { id, senderId: userId, recipientId: p.userId, body, createdAt: rows[0].created_at.toISOString() };
       io.to(`user:${p.userId}`).to(`user:${userId}`).emit('dm', message);

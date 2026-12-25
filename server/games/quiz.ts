@@ -70,7 +70,7 @@ export const quiz: GameModule<QuizState, Omit<Question, 'answer'>[]> = {
 
   async prepare(db, options) {
     const { rows } = await db.query(
-      `select category, question, choices from quiz_questions
+      `select category, question, choices from lenkabphuean.quiz_questions
        where $1 = 'all' or category = $1 order by random() limit $2`,
       [options.category, options.rounds]);
     if (rows.length < Number(options.rounds)) throw new UserError('คำถามในหมวดนี้มีไม่พอ ลองลดจำนวนข้อ');

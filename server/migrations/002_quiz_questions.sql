@@ -1,4 +1,4 @@
-insert into quiz_questions (category, question, choices) values
+insert into lenkabphuean.quiz_questions (category, question, choices) values
   ('science', 'ดาวเคราะห์ดวงใดอยู่ใกล้ดวงอาทิตย์ที่สุด', '["ดาวพุธ", "ดาวศุกร์", "ดาวอังคาร", "โลก"]'),
   ('science', 'สัญลักษณ์ทางเคมีของทองคำคืออะไร', '["Au", "Ag", "Go", "Gd"]'),
   ('science', 'พืชดูดแก๊สใดไปใช้ในการสังเคราะห์ด้วยแสง', '["คาร์บอนไดออกไซด์", "ออกซิเจน", "ไนโตรเจน", "ไฮโดรเจน"]'),
