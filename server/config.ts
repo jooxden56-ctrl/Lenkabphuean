@@ -1,0 +1,28 @@
+import { existsSync } from 'node:fs';
+
+if (existsSync('.env')) process.loadEnvFile('.env');
+
+function required(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`ต้องตั้งค่า ${name} (ดูตัวอย่างใน .env.example)`);
+  return value;
+}
+
+export interface Config {
+  port: number;
+  databaseUrl: string;
+  databaseSsl: 'off' | 'verify' | 'no-verify';
+  redisUrl: string;
+  cookieSecure: boolean;
+  trustProxy: number;
+}
+
+export const loadConfig = (): Config => ({
+  port: Number(process.env.PORT ?? 3000),
+  databaseUrl: required('DATABASE_URL'),
+  databaseSsl: process.env.DATABASE_SSL === '1' ? 'verify'
+    : process.env.DATABASE_SSL === 'no-verify' ? 'no-verify' : 'off',
+  redisUrl: required('REDIS_URL'),
+  cookieSecure: process.env.COOKIE_SECURE === '1',
+  trustProxy: Number(process.env.TRUST_PROXY ?? 0),
+});

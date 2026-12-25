@@ -1,0 +1,35 @@
+{
+  "name": "lenkabphuean",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "เล่นกับเพื่อน — แพลตฟอร์มเกม Multiplayer 2–8 คน",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "dev": "node build.mjs --watch & node --watch server/index.ts",
+    "build": "node build.mjs",
+    "start": "node server/index.ts",
+    "migrate": "node server/migrate.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --test-concurrency=1 \"test/*.test.ts\"",
+    "test:unit": "node --test test/engine.test.ts"
+  },
+  "dependencies": {
+    "esbuild": "^0.25.0",
+    "express": "^5.1.0",
+    "ioredis": "^5.4.0",
+    "pg": "^8.13.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "socket.io": "^4.8.1",
+    "socket.io-client": "^4.8.1"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.10.0",
+    "@types/pg": "^8.11.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.8.0"
+  }
+}

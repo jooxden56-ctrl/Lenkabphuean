@@ -1,0 +1,54 @@
+import type { GameMeta, GameOptions, Standing } from '../../shared/types.ts';
+import type { Tx } from '../db.ts';
+
+export interface EngineContext {
+  now: number;
+  /** จำนวนเต็มสุ่ม 0 … max-1 */
+  random(max: number): number;
+}
+
+export type Presence = 'here' | 'away' | 'left';
+
+/**
+ * สัญญาของเกมหนึ่งเกม แพลตฟอร์มดูแลห้อง ผู้เล่น เวลา การส่งข้อมูล และการบันทึกผลให้ทั้งหมด
+ * ตัวเกมมีหน้าที่แค่เปลี่ยน state ตามกติกา และ state ต้องแปลงเป็น JSON ได้
+ *
+ * เกมผลัดตา: ใช้ wakeAt บอกเวลาที่ต้องเรียก advance ครั้งถัดไป (หมดเวลาตา, เปิดเฉลย ฯลฯ)
+ * เกมเรียลไทม์: ตั้ง tickMs แล้ว advance จะถูกเรียกตามจังหวะคงที่
+ */
+export interface GameModule<State = any, Prepared = any> {
+  meta: GameMeta;
+  tickMs?: number;
+  /** ส่งภาพรวมให้ผู้เล่นทุก ๆ กี่ tick */
+  broadcastEvery?: number;
+  /** true ถ้าทุกคนเห็นข้อมูลเหมือนกัน จะได้สร้าง view ครั้งเดียว */
+  sharedView?: boolean;
+  /** true ถ้ากู้เกมที่ค้างอยู่ได้หลังเซิร์ฟเวอร์รีสตาร์ต */
+  resumable: boolean;
+
+  prepare?(db: Tx, options: GameOptions): Promise<Prepared>;
+  create(playerIds: string[], options: GameOptions, prepared: Prepared, ctx: EngineContext): State;
+  /** โยน UserError ถ้าการกระทำผิดกติกา */
+  action(state: State, playerId: string, action: unknown, ctx: EngineContext): void;
+  advance(state: State, ctx: EngineContext): void;
+  wakeAt?(state: State): number | null;
+  setPresence(state: State, playerId: string, presence: Presence, ctx: EngineContext): void;
+  view(state: State, viewerId: string | null): unknown;
+  isOver(state: State): boolean;
+  /** อันดับ ณ ตอนนี้ แพลตฟอร์มอาจเรียกก่อนเกมจบถ้าเหลือผู้เล่นคนเดียว */
+  standings(state: State): Standing[];
+}
+
+/** แปลงคะแนนเป็นอันดับ ผู้ที่เท่ากันได้อันดับเดียวกัน */
+export function rank<T extends { score: number; left: boolean }>(
+  items: T[], compare: (a: T, b: T) => number,
+): (T & { placement: number })[] {
+  const sorted = [...items].sort((a, b) => Number(a.left) - Number(b.left) || compare(a, b));
+  const out: (T & { placement: number })[] = [];
+  sorted.forEach((item, i) => {
+    const prev = sorted[i - 1];
+    const tie = prev && prev.left === item.left && compare(prev, item) === 0;
+    out.push({ ...item, placement: tie ? out[i - 1].placement : i + 1 });
+  });
+  return out;
+}

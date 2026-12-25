@@ -1,0 +1,215 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ludo } from '../server/games/ludo.ts';
+import { quiz } from '../server/games/quiz.ts';
+import { racing } from '../server/games/racing.ts';
+import { ratingChanges } from '../server/realtime/results.ts';
+import type { EngineContext, GameModule } from '../server/games/module.ts';
+import { boardGeometry, goalStep, isSafeCell, ringCell, ringEnd, ringSize } from '../shared/ludo.ts';
+import { TRACKS, gridCar, stepCar, type CarInput, type CarState } from '../shared/racing.ts';
+
+let seed = 1;
+const rng = (max: number) => {
+  seed = (seed * 48271) % 2147483647;
+  return seed % max;
+};
+const at = (now: number, random = rng): EngineContext => ({ now, random });
+const ids = (n: number) => Array.from({ length: n }, (_, i) => `p${i}`);
+const code = (fn: () => void) => assert.throws(fn, { name: 'Error' });
+
+function playOut(game: GameModule, state: any) {
+  let now = 0, steps = 0;
+  while (!game.isOver(state)) {
+    now = game.wakeAt!(state)!;
+    game.advance(state, at(now));
+    assert.ok(++steps < 50_000, 'เกมไม่จบ');
+  }
+  return steps;
+}
+
+for (const n of [2, 3, 4, 5, 6, 7, 8]) {
+  test(`Ludo ${n} คน: เล่นอัตโนมัติจนจบ อันดับครบทุกคน`, () => {
+    for (const tokens of [1, 2, 4]) {
+      const s = ludo.create(ids(n), { tokens }, undefined, at(0));
+      playOut(ludo, s);
+      const r = ludo.standings(s);
+      assert.equal(r.length, n);
+      assert.equal(r.filter((x) => x.placement === 1).length, 1);
+      const winner = s.players.find((p: any) => p.id === r[0].playerId)!;
+      assert.ok(winner.tokens.every((t: number) => t === goalStep(s.arms)));
+    }
+  });
+
+  test(`กระดาน Ludo ${n} คน: ช่องไม่ทับกันและต่อเนื่อง`, () => {
+    const arms = Math.max(4, n);
+    const g = boardGeometry(arms);
+    const cells = Array.from({ length: ringSize(arms) }, (_, i) => g.ringPoint(i));
+    const homes = Array.from({ length: arms }, (_, a) => [0, 1, 2, 3, 4].map((i) => g.homePoint(a, i))).flat();
+    const all = [...cells, ...homes];
+    all.forEach((a, i) => all.forEach((b, j) => {
+      if (i < j) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 0.93, `ช่อง ${i} กับ ${j} ทับกัน`);
+    }));
+    cells.forEach((a, i) => {
+      const b = cells[(i + 1) % cells.length];
+      assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 1.5);
+    });
+  });
+}
+
+test('Ludo: กติกาออกจากบ้าน กิน ช่องปลอดภัย และตาของผู้เล่น', () => {
+  const s = ludo.create(['a', 'b'], { tokens: 2 }, undefined, at(0, () => 0));
+  const dice = (n: number) => at(10, () => n - 1);
+  assert.equal(s.turn, 0);
+  code(() => ludo.action(s, 'b', { type: 'roll' }, dice(1)));
+  code(() => ludo.action(s, 'a', { type: 'move', token: 0 }, dice(1)));
+  ludo.action(s, 'a', { type: 'roll' }, dice(3));
+  assert.equal(s.phase, 'pass');
+  ludo.advance(s, at(s.deadline));
+  assert.equal(s.turn, 1);
+  ludo.action(s, 'b', { type: 'roll' }, dice(6));
+  ludo.action(s, 'b', { type: 'move', token: 1 }, dice(1));
+  assert.deepEqual(s.players[1].tokens, [-1, 0]);
+  assert.equal(s.turn, 1, 'ทอยได้ 6 ได้ทอยอีก');
+
+  // กินบนช่องธรรมดา
+  s.turn = 0;
+  s.sixes = 0;
+  s.players[0].tokens = [5, -1];
+  const target = ringCell(4, 0, 7)!;
+  assert.ok(!isSafeCell(target));
+  const stepB = Array.from({ length: ringEnd(4) + 1 }, (_, i) => i).find((i) => ringCell(4, 2, i) === target)!;
+  s.players[1].tokens = [stepB, 0];
+  ludo.action(s, 'a', { type: 'roll' }, dice(2));
+  ludo.action(s, 'a', { type: 'move', token: 0 }, dice(1));
+  assert.deepEqual(s.players[1].tokens, [-1, 0]);
+  assert.equal(s.turn, 0, 'กินแล้วได้ทอยอีก');
+
+  // เกินเส้นชัยเดินไม่ได้
+  s.players[0].tokens = [goalStep(4) - 2, goalStep(4)];
+  ludo.action(s, 'a', { type: 'roll' }, dice(3));
+  assert.equal(s.phase, 'pass');
+});
+
+test('Ludo: ทอยหกสามครั้งติดเสียตา', () => {
+  const s = ludo.create(['a', 'b'], { tokens: 1 }, undefined, at(0, () => 0));
+  const six = at(1, () => 5);
+  for (let i = 0; i < 2; i++) {
+    ludo.action(s, 'a', { type: 'roll' }, six);
+    ludo.action(s, 'a', { type: 'move', token: 0 }, six);
+  }
+  ludo.action(s, 'a', { type: 'roll' }, six);
+  assert.equal(s.phase, 'pass');
+});
+
+const bank = Array.from({ length: 5 }, (_, i) => ({ category: 'general', question: `q${i}`, choices: ['ถูก', 'ข', 'ค', 'ง'] }));
+
+test('Quiz: ซ่อนเฉลยจนกว่าจะหมดข้อ คิดแต้มตามความเร็ว และจบครบทุกข้อ', () => {
+  const s = quiz.create(ids(8), { category: 'all', rounds: 5, seconds: 10 }, bank, at(0));
+  let v = quiz.view(s, 'p0') as any;
+  assert.equal(v.question, '');
+  quiz.advance(s, at(s.phaseEnd));
+  const right = s.questions[0].choices.indexOf('ถูก');
+  assert.equal(s.questions[0].answer, right);
+  const start = s.phaseStart;
+  quiz.action(s, 'p0', { type: 'answer', round: 0, choice: right }, at(start));
+  quiz.action(s, 'p1', { type: 'answer', round: 0, choice: right }, at(start + 5000));
+  quiz.action(s, 'p2', { type: 'answer', round: 0, choice: (right + 1) % 4 }, at(start + 1));
+  code(() => quiz.action(s, 'p0', { type: 'answer', round: 0, choice: 0 }, at(start + 2)));
+  v = quiz.view(s, 'p1') as any;
+  assert.equal(v.answer, null);
+  assert.ok(v.players.every((p: any) => p.choice === null));
+  assert.ok(!JSON.stringify(v).includes('"correct"'));
+  quiz.advance(s, at(s.phaseEnd));
+  assert.deepEqual(s.players.slice(0, 3).map((p: any) => p.score), [1000, 750, 0]);
+  code(() => quiz.action(s, 'p3', { type: 'answer', round: 0, choice: right }, at(s.phaseEnd - 1)));
+  playOut(quiz, s);
+  assert.equal(quiz.standings(s)[0].playerId, 'p0');
+});
+
+/** คนขับจำลอง: มองจุดข้างหน้าแล้วเลี้ยวเข้าหา */
+export function drive(car: CarState, points: { x: number; y: number }[], look = 14): CarInput {
+  const p = points[(car.idx + look) % points.length];
+  let d = Math.atan2(p.y - car.y, p.x - car.x) - car.angle;
+  d = Math.atan2(Math.sin(d), Math.cos(d));
+  return { throttle: Math.abs(d) > 0.7 ? 0.2 : 1, steer: Math.max(-1, Math.min(1, d * 3)), nitro: false };
+}
+
+test('Racing: ทุกสนามขับครบรอบได้ในเวลาพอเหมาะ และสนามไม่ทับตัวเอง', () => {
+  for (const track of TRACKS) {
+    const n = track.points.length;
+    for (let i = 0; i < n; i += 3) {
+      for (let j = i + 40; j < n - Math.max(0, 40 - i); j += 3) {
+        const d = Math.hypot(track.points[i].x - track.points[j].x, track.points[i].y - track.points[j].y);
+        assert.ok(d > track.width + 10, `${track.id}: จุด ${i} กับ ${j} ห่างแค่ ${d.toFixed(0)}`);
+      }
+    }
+    for (const p of track.points) {
+      assert.ok(p.x > track.width / 2 && p.y > track.width / 2 && p.x < track.size.w - track.width / 2 && p.y < track.size.h - track.width / 2, `${track.id} ล้นขอบ`);
+    }
+    const car = gridCar(track, 0);
+    let ticks = 0;
+    while (car.progress < n) {
+      stepCar(car, drive(car, track.points), track);
+      assert.ok(++ticks < 30 * 60, `${track.id}: ขับไม่ครบรอบ`);
+    }
+    const seconds = ticks / 30;
+    assert.ok(seconds > 12 && seconds < 45, `${track.id}: รอบละ ${seconds.toFixed(1)} วินาที`);
+  }
+});
+
+test('Racing: ลัดสนามหรือขับถอยหลังข้ามเส้นไม่ได้รอบ', () => {
+  const track = TRACKS[0];
+  const car = gridCar(track, 0);
+  for (let i = 0; i < 300; i++) stepCar(car, { throttle: -1, steer: 0, nitro: false }, track);
+  assert.ok(car.progress < 0);
+  // ตัดข้ามไปอีกฟากของสนาม: ถูกดึงกลับจุดเดิมและไม่ได้ระยะเพิ่ม
+  const cutter = gridCar(track, 0);
+  const far = track.points[Math.floor(track.points.length / 2)];
+  const before = cutter.progress;
+  Object.assign(cutter, { x: far.x, y: far.y });
+  stepCar(cutter, { throttle: 1, steer: 0, nitro: false }, track);
+  assert.ok(Math.abs(cutter.progress - before) <= 8);
+  assert.ok(Math.hypot(cutter.x - far.x, cutter.y - far.y) > track.width);
+});
+
+test('Racing: 8 คันแข่งจนจบ และส่งคำสั่งถี่ขึ้นไม่ทำให้เร็วขึ้น', () => {
+  const s = racing.create(ids(8), { track: 'meadow', laps: 1 }, undefined, at(0));
+  const track = TRACKS[0];
+  let now = 0, seq = 0;
+  while (!racing.isOver(s)) {
+    now += racing.tickMs!;
+    seq++;
+    for (const r of s.racers) {
+      const c = drive(r.car, track.points);
+      const repeat = r.id === 'p7' ? 5 : 1;
+      for (let k = 0; k < repeat; k++) racing.action(s, r.id, [seq * 5 + k, c.throttle, c.steer, 0], at(now));
+    }
+    racing.advance(s, at(now));
+    assert.ok(now < 400_000);
+  }
+  const r = racing.standings(s);
+  assert.equal(r.length, 8);
+  assert.ok(s.racers.filter((x: any) => x.finishMs !== null).length >= 6);
+  const times = s.racers.map((x: any) => x.finishMs ?? 1e9).sort((a: number, b: number) => a - b);
+  const cheat = s.racers.find((x: any) => x.id === 'p7')!.finishMs ?? 1e9;
+  assert.ok(cheat > times[0] * 0.9);
+});
+
+test('ทุกเกม: ผู้เล่นที่ออกกลางเกมได้อันดับท้าย', () => {
+  for (const [game, options, prepared] of [[ludo, { tokens: 2 }, undefined], [quiz, { seconds: 10 }, bank], [racing, { track: 'desert', laps: 1 }, undefined]] as const) {
+    const s = (game as GameModule).create(ids(3), options as any, prepared, at(0));
+    game.setPresence(s, 'p0', 'left', at(1));
+    const r = game.standings(s);
+    assert.equal(r.at(-1)!.playerId, 'p0');
+    assert.ok(JSON.parse(JSON.stringify(s)));
+  }
+});
+
+test('Elo: ผู้ชนะได้แต้ม ผลรวมใกล้ศูนย์ และชนะคนเก่งกว่าได้มากกว่า', () => {
+  const even = ratingChanges([{ rating: 1000, placement: 1 }, { rating: 1000, placement: 2 }]);
+  assert.deepEqual(even, [16, -16]);
+  const upset = ratingChanges([{ rating: 900, placement: 1 }, { rating: 1300, placement: 2 }]);
+  assert.ok(upset[0] > 16);
+  const four = ratingChanges([1, 2, 3, 4].map((placement) => ({ rating: 1000, placement })));
+  assert.ok(Math.abs(four.reduce((a, b) => a + b, 0)) <= 2);
+});

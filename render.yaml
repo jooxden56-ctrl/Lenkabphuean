@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: lenkabphuean
+    runtime: docker
+    plan: free
+    region: singapore
+    # ห้องเกมอยู่ในหน่วยความจำของโปรเซสเดียว ห้ามเพิ่มจำนวน instance
+    numInstances: 1
+    healthCheckPath: /healthz
+    envVars:
+      - { key: COOKIE_SECURE, value: "1" }
+      - { key: TRUST_PROXY, value: "1" }
+      - key: DATABASE_URL
+        fromDatabase: { name: lenkabphuean-db, property: connectionString }
+      - key: REDIS_URL
+        fromService: { type: keyvalue, name: lenkabphuean-redis, property: connectionString }
+  - type: keyvalue
+    name: lenkabphuean-redis
+    plan: free
+    region: singapore
+    ipAllowList: []
+databases:
+  - name: lenkabphuean-db
+    plan: free
+    region: singapore
