@@ -10,10 +10,11 @@ services:
     envVars:
       - { key: COOKIE_SECURE, value: "1" }
       - { key: TRUST_PROXY, value: "1" }
-      # สองค่านี้มาจาก Supabase กรอกในหน้า Render ตอนสร้าง (ดู README)
+      # ลิงก์ Session pooler จาก Supabase กรอกในหน้า Render ตอนสร้าง (ดู README)
       - { key: DATABASE_URL, sync: false }
-      - { key: DATABASE_CA_CERT, sync: false }
-      - { key: DATABASE_SSL, value: "1" }
+      # เข้ารหัสแต่ไม่ตรวจใบรับรอง เพื่อให้ติดตั้งง่าย
+      # ให้ปลอดภัยขึ้น: เพิ่ม DATABASE_CA_CERT แล้วเปลี่ยนค่านี้เป็น "1"
+      - { key: DATABASE_SSL, value: "no-verify" }
       - key: REDIS_URL
         fromService: { type: keyvalue, name: lenkabphuean-redis, property: connectionString }
   - type: keyvalue
