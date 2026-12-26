@@ -4,7 +4,7 @@
  */
 const COMMON = `#version 300 es
 precision highp float; in vec2 vUv; out vec4 o;
-uniform vec3 uF,uR,uU,uEye,uTop,uLow; uniform float uTime;
+uniform vec3 uF,uR,uU,uEye,uTop,uLow,uMood,uSunAt; uniform float uTime;
 float h(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float h3(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z); }
 float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
@@ -73,6 +73,25 @@ vec3 cafe(vec3 d){ if(d.y>-.002) return cafeSky(d);
 vec3 himmapan(vec3 d){ if(d.y>-.002) return himSky(d);
   vec2 p=uEye.xz+d.xz*(uEye.y+6.5)/-d.y; float t=length(p-uEye.xz); float e=.14; vec2 q=p*.7; float k=n(q+uTime*.25)+n(q*2.4-uTime*.35)*.4,kx=n(q+vec2(e,0)+uTime*.25)+n((q+vec2(e,0))*2.4-uTime*.35)*.4,ky=n(q+vec2(0,e)+uTime*.25)+n((q+vec2(0,e))*2.4-uTime*.35)*.4;
   vec3 N=normalize(vec3((k-kx)*.7,1.7,(k-ky)*.7)); vec3 r=reflect(d,N); r.y=abs(r.y)+.01; vec3 c=mix(vec3(.01,.1,.13),himSky(normalize(r)),.25+.7*pow(1.-max(dot(-d,N),0.),3.)); float mist=fbm(p*.12+uTime*.03); c=mix(c,vec3(.12,.5,.52),smoothstep(.42,.8,mist)*.4); c+=vec3(.2,1.,.8)*step(.985,h(floor(p*1.3)))*(.5+.5*sin(uTime*1.5+p.x*3.))*smoothstep(.4,.0,length(fract(p*1.3)-.5))*.9; return mix(c,himSky(normalize(vec3(d.x,.004,d.z))),smoothstep(35.,120.,t)); }`],
+  ['run', `vec3 runSky(vec3 d){
+  float y=max(d.y,0.); vec3 c=mix(uLow,uTop,pow(clamp(y*1.9,0.,1.),.62)); vec3 S=normalize(vec3(-.32,.2+.05*uMood.y,-1.)); float g=acos(clamp(dot(d,S),-1.,1.)); float day=1.-uMood.x;
+  c+=vec3(1.,.7,.4)*exp(-g*4.)*.75*day; c=mix(c,vec3(1.7,1.45,1.05),smoothstep(.075,.06,g)*day); c+=(stars(d,50.)+stars(d,95.)*.6)*uMood.x*smoothstep(.02,.25,d.y);
+  float m=smoothstep(.1,.094,g)*uMood.x; c=mix(c,vec3(.85,.97,1.1)*(.8+.3*n(d.xy*40.)),m); c+=vec3(.3,.75,.85)*exp(-g*7.)*uMood.x*.6;
+  if(d.y>.02){ vec2 p=d.xz/(d.y+.14)*1.1+uTime*.008; float f=fbm(p)*.72+fbm(p*2.6+3.)*.28; float k=smoothstep(.46,.68,f)*smoothstep(.02,.18,d.y); c=mix(c,mix(vec3(1.),uLow*1.25,.35+.4*uMood.y),k*mix(.9,.12,uMood.x)); }
+  vec3 w=vec3(normalize(d.xz+1e-5),0.); for(int i=0;i<3;i++){ float k=float(i); float r=.11-.03*k+.07*n3(w*(3.+k*2.)+k*7.)+.016*n3(w*(18.+k*9.)); vec3 t=mix(uLow,uTop*vec3(.45,.75,.7),(.25+k*.22)*smoothstep(-.01,.075,d.y)); c=mix(c,t,smoothstep(r+.002,r-.002,d.y)); }
+  return c; }
+vec3 run(vec3 d){ if(d.y>.0) return runSky(d);
+  vec2 p=uEye.xz+d.xz*(uEye.y+1.1)/max(-d.y,.0006); float t=length(p-uEye.xz); float e=.1; vec2 q=p*.9+vec2(0.,uTime*.25); float k=n(q)+n(q*2.3-uTime*.4)*.45,kx=n(q+vec2(e,0))+n((q+vec2(e,0))*2.3-uTime*.4)*.45,kz=n(q+vec2(0,e))+n((q+vec2(0,e))*2.3-uTime*.4)*.45;
+  vec3 N=normalize(vec3((k-kx)*.8,1.5,(k-kz)*.8)); vec3 r=reflect(d,N); r.y=abs(r.y)+.01; float fr=.12+.75*pow(1.-max(dot(-d,N),0.),4.);
+  vec3 deep=mix(vec3(.02,.24,.24),vec3(.015,.1,.15),uMood.x); deep=mix(deep,vec3(.2,.16,.12),uMood.y*.5); vec3 c=mix(deep,runSky(normalize(r)),fr); c+=mix(vec3(1.),vec3(.3,1.,.9),uMood.x)*smoothstep(1.22,1.4,k)*.22;
+  return mix(c,uLow,smoothstep(30.,130.,t)); }`],
+  ['air', `vec3 air(vec3 d){
+  float y=clamp(d.y*.5+.5,0.,1.); vec3 c=mix(uLow,uTop,smoothstep(.36,.86,y)); vec2 w2=normalize(d.xz+1e-5);
+  vec3 S=normalize(vec3(.5,.24,-.8)); float g=acos(clamp(dot(d,S),-1.,1.)); c+=vec3(1.,.72,.42)*exp(-g*3.4)*.6*(1.-uMood.x*.6); c=mix(c,vec3(1.8,1.6,1.25),smoothstep(.07,.058,g));
+  c+=(stars(d,46.)+stars(d,90.)*.7)*uMood.x*1.3; float neb=fbm3(d*2.6+uTime*.01); c+=(vec3(.35,.08,.5)*smoothstep(.45,.85,neb)+vec3(.02,.2,.45)*smoothstep(.5,.9,fbm3(d*3.3+8.)))*uMood.x;
+  float w=1.-uMood.x; for(int i=0;i<3;i++){ float k=float(i); vec3 p=vec3(w2*(1.6+k*.8)+uTime*.004*(k+1.)+k*4.,(d.y+.12*k-.05+uMood.z*.4)*(5.+k*2.)); float f=fbm3(p)*.72+fbm3(p*2.7)*.28; c=mix(c,mix(vec3(1.),uLow*1.2,.3),smoothstep(.5,.72,f)*w*(.55-.1*k)*smoothstep(.75,.2,abs(d.y))); }
+  float cy=-.22-.25*uMood.z; if(d.y<cy&&uMood.y>.001){ vec2 p=d.xz/(-d.y)*3.+uTime*.01; float f=fbm(p)*.7+fbm(p*2.5)*.3; vec3 cl=mix(uLow*.8,vec3(1.05),f*1.15); c=mix(c,mix(cl,cl*vec3(.35,.5,.95),uMood.x),uMood.y*smoothstep(cy,cy-.16,d.y)*(.55+.6*f)); }
+  return c; }`],
 ];
 
 export function scenicSky(kind: number) {

@@ -5,13 +5,13 @@ const SHADOW_SIZE = 2048;
 
 const VS = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNormal; layout(location=2) in vec3 aColor; layout(location=3) in vec2 aMat;
-uniform mat4 uView, uModel, uLight; uniform vec3 uTint;
+uniform mat4 uView, uModel, uLight; uniform vec3 uTint, uEye; uniform float uBend;
 out vec3 vPos, vNormal, vColor, vLocal; out vec4 vShadow; out float vGloss;
-void main(){ vec4 p=uModel*vec4(aPos,1.); vPos=p.xyz; vLocal=aPos; vNormal=mat3(uModel)*aNormal; vColor=mix(aColor,uTint*aColor,aMat.x); vGloss=aMat.y; vShadow=uLight*p; gl_Position=uView*p; }`;
+void main(){ vec4 p=uModel*vec4(aPos,1.); vPos=p.xyz; vLocal=aPos; vNormal=mat3(uModel)*aNormal; vColor=mix(aColor,uTint*aColor,aMat.x); vGloss=aMat.y; vShadow=uLight*p; vec2 far=p.xz-uEye.xz; p.y-=uBend*dot(far,far); gl_Position=uView*p; }`;
 const FS = `#version 300 es
 precision highp float; precision highp sampler2DShadow;
 in vec3 vPos, vNormal, vColor, vLocal; in vec4 vShadow; in float vGloss;
-uniform vec3 uEye, uSun, uFog, uSkyLight, uGroundLight; uniform vec2 uFogRange; uniform float uAlpha, uAdd; uniform sampler2DShadow uShadow;
+uniform highp vec3 uEye; uniform vec3 uSun, uFog, uSkyLight, uGroundLight; uniform vec2 uFogRange; uniform float uAlpha, uAdd; uniform sampler2DShadow uShadow;
 out vec4 o;
 float h3(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z); }
 float n3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); vec2 e=vec2(0,1);
@@ -52,7 +52,7 @@ layout(location=0) in vec3 aPos; uniform mat4 uLight,uModel; void main(){ gl_Pos
 const DEPTH_FS = `#version 300 es
 precision lowp float; void main(){}`;
 
-export interface Mesh { vao: WebGLVertexArrayObject; count: number }
+export interface Mesh { vao: WebGLVertexArrayObject; count: number; buffers: WebGLBuffer[] }
 export interface Item { mesh: Mesh; model?: Mat4; tint?: Vec3; shadow?: boolean; /** น้อยกว่า 1 = แก้ว */ alpha?: number; /** บวกแสงลงบนภาพ สีดำคือโปร่งใส */ glow?: boolean }
 export interface Frame {
   projection: Mat4; eye: Vec3; target: Vec3; up?: Vec3;
@@ -61,7 +61,11 @@ export interface Frame {
   items: Item[];
   /** วินาที ใช้กับท้องฟ้าที่เคลื่อนไหว */
   time?: number;
+  /** โลกโค้งลงตามระยะห่างจากกล้อง */
+  bend?: number;
 }
+/** สีของฉากที่เปลี่ยนได้ระหว่างเล่น mood คือค่าที่แต่ละท้องฟ้าใช้เอง */
+export interface Tone { top: Vec3; horizon: Vec3; skyLight: Vec3; groundLight: Vec3; mood: Vec3; fog?: [number, number] }
 export interface Look { top: string; horizon: string; skyLight: string; groundLight: string; fog: [number, number]; sun: Vec3; /** ฉากพิเศษแทนท้องฟ้าธรรมดา */ scenic?: number }
 
 const WHITE: Vec3 = [1, 1, 1];
@@ -75,7 +79,7 @@ export class Renderer {
   private shadowTexture: WebGLTexture;
   private shadowBuffer: WebGLFramebuffer;
   private empty: WebGLVertexArrayObject;
-  private look: { top: Vec3; horizon: Vec3; skyLight: Vec3; groundLight: Vec3; fog: [number, number]; sun: Vec3; scenic: number };
+  private look: { top: Vec3; horizon: Vec3; skyLight: Vec3; groundLight: Vec3; fog: [number, number]; sun: Vec3; scenic: number; mood: Vec3 };
   private size = { w: 1, h: 1, max: 1 };
   private quality = 1;
   private slow = 0;
@@ -90,7 +94,7 @@ export class Renderer {
     this.main = new Program(gl, VS, FS);
     this.depth = new Program(gl, DEPTH_VS, DEPTH_FS);
     this.sky = options.sky ? new Program(gl, SKY_VS, look.scenic ? scenicSky(look.scenic) : SKY_FS) : null;
-    this.look = { top: rgb(look.top), horizon: rgb(look.horizon), skyLight: rgb(look.skyLight), groundLight: rgb(look.groundLight), fog: look.fog, sun: normalize(look.sun), scenic: look.scenic ?? 0 };
+    this.look = { top: rgb(look.top), horizon: rgb(look.horizon), skyLight: rgb(look.skyLight), groundLight: rgb(look.groundLight), fog: look.fog, sun: normalize(look.sun), scenic: look.scenic ?? 0, mood: [0, 0, 0] };
     this.empty = gl.createVertexArray()!;
     this.shadowTexture = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.shadowTexture);
@@ -103,12 +107,14 @@ export class Renderer {
     gl.enable(gl.DEPTH_TEST);
   }
 
+  setTone(t: Tone) { Object.assign(this.look, t); }
+
   upload(geo: Geo): Mesh {
-    const gl = this.gl, vao = gl.createVertexArray()!;
+    const gl = this.gl, vao = gl.createVertexArray()!, buffers = [gl.createBuffer()!, gl.createBuffer()!];
     gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffers[0]);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(geo.vertices), gl.STATIC_DRAW);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers[1]);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(geo.indices), gl.STATIC_DRAW);
     [3, 3, 3, 2].reduce((offset, size, i) => {
       gl.enableVertexAttribArray(i);
@@ -116,7 +122,7 @@ export class Renderer {
       return offset + size * 4;
     }, 0);
     gl.bindVertexArray(null);
-    return { vao, count: geo.indices.length };
+    return { vao, count: geo.indices.length, buffers };
   }
 
   /** เครื่องที่วาดไม่ทันจะค่อย ๆ ลดความละเอียดลง เพื่อให้ภาพลื่นก่อนคมชัด */
@@ -172,6 +178,7 @@ export class Renderer {
     const p = this.main.use();
     p.mat('uView', this.viewProjection).mat('uLight', light);
     p.vec('uEye', f.eye).vec('uSun', sun).vec('uFog', this.look.horizon).vec('uSkyLight', this.look.skyLight).vec('uGroundLight', this.look.groundLight);
+    gl.uniform1f(p.at('uBend'), f.bend ?? 0);
     gl.uniform2f(p.at('uFogRange'), ...this.look.fog);
     const paint = (i: Item) => { p.mat('uModel', i.model ?? NO_MOVE).vec('uTint', i.tint ?? WHITE); gl.uniform1f(p.at('uAlpha'), i.alpha ?? 1); this.drawMesh(i.mesh); };
     gl.uniform1f(p.at('uAdd'), 0);
@@ -180,7 +187,7 @@ export class Renderer {
     if (this.sky) {
       const tx = 1 / f.projection[0], ty = 1 / f.projection[5];
       gl.depthFunc(gl.LEQUAL);
-      this.sky.use().vec('uF', [-view[2], -view[6], -view[10]]).vec('uR', [view[0] * tx, view[4] * tx, view[8] * tx]).vec('uU', [view[1] * ty, view[5] * ty, view[9] * ty]).vec('uTop', this.look.top).vec('uEye', f.eye).vec('uLow', this.look.horizon);
+      this.sky.use().vec('uF', [-view[2], -view[6], -view[10]]).vec('uR', [view[0] * tx, view[4] * tx, view[8] * tx]).vec('uU', [view[1] * ty, view[5] * ty, view[9] * ty]).vec('uTop', this.look.top).vec('uEye', f.eye).vec('uLow', this.look.horizon).vec('uMood', this.look.mood).vec('uSunAt', sun);
       gl.uniform1f(this.sky.at('uTime'), f.time ?? 0);
       gl.bindVertexArray(this.empty);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -200,6 +207,11 @@ export class Renderer {
     glows.forEach(paint);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
+  }
+  /** ลบ mesh ที่ไม่ใช้แล้ว */
+  remove(m: Mesh) {
+    this.gl.deleteVertexArray(m.vao);
+    m.buffers.forEach((b) => this.gl.deleteBuffer(b));
   }
   private drawMesh(m: Mesh) {
     this.gl.bindVertexArray(m.vao);

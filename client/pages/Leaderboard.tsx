@@ -3,14 +3,18 @@ import type { LeaderboardRow } from '../../shared/types.ts';
 import { api, report, useStore } from '../store.ts';
 import { Avatar, Empty, Link, signed } from '../ui/kit.tsx';
 import { gameArt } from '../ui/art.tsx';
+import { SOLO } from '../../shared/solo/index.ts';
+import { SoloBoard } from './Solo.tsx';
 
 export function LeaderboardPage() {
   const games = useStore((s) => s.games);
   const me = useStore((s) => s.me!);
   const [game, setGame] = useState(games[0].id);
   const [period, setPeriod] = useState<'all' | 'week'>('all');
+  const solo = SOLO.some((g) => g.id === game);
   const [rows, setRows] = useState<LeaderboardRow[] | null>(null);
   useEffect(() => {
+    if (solo) return;
     let live = true;
     setRows(null);
     api<LeaderboardRow[]>('GET', `/leaderboard?game=${game}&period=${period}`).then((r) => { if (live) setRows(r); }).catch(report);
@@ -21,7 +25,9 @@ export function LeaderboardPage() {
       <h1>ตารางคะแนน</h1>
       <div className="tabs" role="group" aria-label="เลือกเกม">
         {games.map((g) => <button key={g.id} aria-pressed={g.id === game} style={g.id === game ? { background: gameArt(g.id).color } : undefined} onClick={() => setGame(g.id)}>{g.name}</button>)}
+        {SOLO.map((g) => <button key={g.id} aria-pressed={g.id === game} style={g.id === game ? { background: gameArt(g.id).color } : undefined} onClick={() => setGame(g.id)}>{g.name}</button>)}
       </div>
+      {solo ? <SoloBoard key={game} id={game} /> : <>
       <div className="switch" role="group" aria-label="ช่วงเวลา">
         <button aria-pressed={period === 'all'} onClick={() => setPeriod('all')}>เรตติ้งรวม</button>
         <button aria-pressed={period === 'week'} onClick={() => setPeriod('week')}>7 วันล่าสุด</button>
@@ -41,6 +47,7 @@ export function LeaderboardPage() {
           </tbody>
         </table>
       )}
+      </>}
     </div>
   );
 }

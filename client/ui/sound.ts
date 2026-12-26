@@ -25,3 +25,22 @@ export function tone(freq: number, at = 0, length = 0.3, volume = 0.16, type: Os
   o.start(t);
   o.stop(t + length + 0.05);
 }
+
+/** เพลงคลอเบา ๆ วนไปเรื่อย ๆ โน้ตเป็นขั้นครึ่งเสียงนับจากเสียงหลัก null คือเว้น คืนฟังก์ชันหยุด */
+export function music(root: number, beat: number, melody: (number | null)[], bass: (number | null)[]) {
+  let step = 0, next = 0;
+  const hz = (n: number) => root * 2 ** (n / 12);
+  const timer = setInterval(() => {
+    if (muted || !audio || audio.state !== 'running') { next = 0; return; }
+    const now = audio.currentTime;
+    if (next < now) next = now + 0.05;
+    while (next < now + 0.35) {
+      const m = melody[step % melody.length], b = bass[step % bass.length], at = next - now;
+      if (m !== null) { tone(hz(m), at, beat * 1.7, 0.035, 'triangle'); tone(hz(m + 12), at, beat * 0.7, 0.01); }
+      if (b !== null) tone(hz(b - 24), at, beat * 1.9, 0.055);
+      step++;
+      next += beat;
+    }
+  }, 120);
+  return () => clearInterval(timer);
+}

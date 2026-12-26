@@ -1,4 +1,9 @@
 import assert from 'node:assert/strict';
+import { replay } from '../shared/solo/core.ts';
+import { SOLO, SOLO_GAMES } from '../shared/solo/index.ts';
+import { LANE, RUN, runner } from '../shared/solo/runner.ts';
+import { axisOf, sliding, tower } from '../shared/solo/tower.ts';
+import { FRUITS, HALF, RADII, SHAKE, fruit } from '../shared/solo/fruit.ts';
 import { test } from 'node:test';
 import { ludo } from '../server/games/ludo.ts';
 import { quiz } from '../server/games/quiz.ts';
@@ -365,4 +370,105 @@ test('Elo: ผู้ชนะได้แต้ม ผลรวมใกล้�
   assert.ok(upset[0] > 16);
   const four = ratingChanges([1, 2, 3, 4].map((placement) => ({ rating: 1000, placement })));
   assert.ok(Math.abs(four.reduce((a, b) => a + b, 0)) <= 2);
+});
+
+// ── เกมเล่นคนเดียว ─────────────────────────────────────────────────
+
+/** เล่นแบบสุ่มกดจนจบ คืนสถานะสุดท้ายกับรายการกด */
+function soloRun(id: string, seed: number) {
+  const game = SOLO_GAMES[id], s = game.create(seed), inputs: number[] = [];
+  let last = 0;
+  const rnd = (n: number) => ((s.t * 48271 + seed * 7) % 2147483647) % n;
+  while (!s.over && s.t < 60 * 600) {
+    const code = id === 'runner' ? (s.t % 23 === 0 ? 1 + rnd(4) : null) : id === 'tower' ? (s.t % 5 === 0 && Math.abs(sliding(s)[axisOf(s.floors.length)] - s.floors.at(-1)[axisOf(s.floors.length)]) < 0.5 ? 1 : null)
+      : s.t % 41 === 0 ? (s.t % 4100 === 0 ? SHAKE : rnd(1001)) : null;
+    if (code !== null) { inputs.push(s.t - last, code); last = s.t; game.act(s, code); }
+    if (!s.over) game.step(s);
+    s.events.length = 0;
+  }
+  return { s, inputs };
+}
+
+test('เกมเดี่ยว: ทุกเกมเล่นจนจบ และเล่นซ้ำจากรายการกดได้คะแนนเดิมทุกครั้ง', async () => {
+  for (const { id } of SOLO) for (const seed of [3, 77, 901]) {
+    const { s, inputs } = soloRun(id, seed);
+    assert.ok(s.over, `${id} ต้องจบ`);
+    const again = await replay(SOLO_GAMES[id], seed, s.t + 1, inputs, async () => {});
+    assert.equal(again.score, s.score);
+    assert.equal(again.over, s.over);
+    assert.equal(SOLO_GAMES[id].detail(again), SOLO_GAMES[id].detail(s));
+  }
+});
+
+test('วิ่งหนียักษ์: ทุกแถวมีเลนที่ผ่านได้ กระโดดข้ามของต่ำ ลอดของสูง', () => {
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const s = runner.create(seed);
+    for (let i = 0; i < 60 * 240; i++) { s.obstacles.forEach((o) => { o.hit = true; }); runner.step(s); }
+    const rows = new Map<number, string[]>();
+    for (const o of s.obstacles) rows.set(o.z, [...(rows.get(o.z) ?? []), o.kind]);
+    for (const kinds of rows.values()) assert.ok(kinds.length < 3 || kinds.some((k) => k === 'low' || k === 'high'), 'ห้ามตันทั้งสามเลน');
+  }
+  const one = (kind: 'low' | 'high' | 'block', code: number | null, at: number) => {
+    const s = runner.create(9);
+    s.pickups = []; s.nextRow = 1e9;
+    s.obstacles = [{ id: 1, kind, lane: 0, z: 12, len: kind === 'block' ? 5 : 0.7, hit: false }];
+    for (let i = 0; i < 180 && !s.over; i++) { if (code !== null && s.z >= at) { runner.act(s, code); code = null; } runner.step(s); }
+    return s;
+  };
+  assert.equal(one('low', RUN.jump, 9).over, null);
+  assert.equal(one('high', RUN.slide, 9).over, null);
+  assert.equal(one('block', RUN.left, 6).over, null);
+  for (const k of ['low', 'high', 'block'] as const) assert.equal(one(k, null, 0).over, 'ชนเต็มแรง');
+  assert.equal(one('high', RUN.jump, 9).over, 'ชนเต็มแรง');
+});
+
+test('วิ่งหนียักษ์: ชนข้างครั้งแรกสะดุดและเด้งกลับเลน ครั้งที่สองโดนจับ โล่กันได้หนึ่งครั้ง', () => {
+  const beside = () => { const s = runner.create(9); s.pickups = []; s.nextRow = 1e9; s.obstacles = [{ id: 1, kind: 'block', lane: 1, z: 5, len: 60, hit: false }, { id: 2, kind: 'block', lane: 1, z: 5, len: 60, hit: false }]; while (s.z < 9) runner.step(s); return s; };
+  const s = beside();
+  s.obstacles[1].hit = true;
+  runner.act(s, RUN.right);
+  for (let i = 0; i < 30; i++) runner.step(s);
+  assert.ok(s.stumble > 0 && !s.over && s.lane === 0 && s.x === 0);
+  s.obstacles.forEach((o) => { o.hit = false; });
+  runner.act(s, RUN.right);
+  for (let i = 0; i < 30; i++) runner.step(s);
+  assert.equal(s.over, 'ยักษ์จับได้');
+  const safe = beside();
+  safe.shield = 200;
+  safe.obstacles[1].hit = true;
+  runner.act(safe, RUN.right);
+  for (let i = 0; i < 30; i++) runner.step(safe);
+  assert.ok(!safe.over && safe.shield === 0 && safe.stumble === 0 && safe.x === LANE);
+});
+
+test('ตึกเสียดฟ้า: ตัดส่วนเกิน วางเป๊ะได้แต้มเพิ่มและขยายคืน วางหลุดแล้วจบ', () => {
+  const s = tower.create(1);
+  const dropAt = (off: number) => { const a = axisOf(s.floors.length); for (let i = 0; i < 5000; i++) { tower.step(s); const d = sliding(s)[a] - s.floors.at(-1)![a]; if (s.since > 8 && Math.abs(d - off) < 0.09) { tower.act(s, 1); return d; } } throw new Error('ไม่ถึงตำแหน่ง'); };
+  const off = dropAt(1);
+  assert.ok(Math.abs(s.floors[1].w - (4 - off)) < 1e-9 && Math.abs(s.floors[1].x - off / 2) < 1e-9);
+  assert.equal(s.score, 1);
+  for (let i = 0; i < 3; i++) dropAt(0);
+  assert.equal(s.combo, 3);
+  assert.equal(s.score, 1 + 2 + 3 + 4);
+  assert.ok(Math.abs(s.floors.at(-1)!.w - (4 - off + 0.2)) < 1e-9);
+  dropAt(-4.6);
+  assert.equal(s.over, 'วางพลาด');
+});
+
+test('ผลไม้รวมร่าง: ลูกเหมือนกันรวมเป็นลูกถัดไป ไม่ทะลุโถ และล้นแล้วจบ', () => {
+  const s = fruit.create(4);
+  s.now = 2; s.next = 2;
+  fruit.act(s, 500);
+  for (let i = 0; i < 90; i++) fruit.step(s);
+  fruit.act(s, 500);
+  for (let i = 0; i < 120; i++) fruit.step(s);
+  assert.deepEqual(s.balls.map((b) => b.kind), [3]);
+  assert.equal(s.score, 6);
+  for (const seed of [8, 9]) {
+    const { s: end } = soloRun('fruit', seed);
+    assert.equal(end.over, 'ผลไม้ล้นโถ');
+    for (const b of end.balls) assert.ok(Math.abs(b.x) + b.r < HALF + 0.12 && b.y > b.r - 0.12, 'ต้องอยู่ในโถ');
+    for (const b of end.balls) for (const c of end.balls) if (b !== c && b.age > 60 && c.age > 60) assert.ok(Math.hypot(b.x - c.x, b.y - c.y) > (b.r + c.r) * 0.86, 'ไม่ซ้อนกัน');
+  }
+  assert.equal(FRUITS.length, RADII.length);
 });

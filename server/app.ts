@@ -47,6 +47,8 @@ export async function startServer(config: Config, timings?: RoomTimings) {
     await Promise.all([db.query('select 1'), redis.ping()]);
     res.json({ ok: true });
   });
+  // ผลเกมเดี่ยวคือรายการกดทั้งรอบ จึงใหญ่กว่าคำขออื่น
+  app.use('/api/solo', express.json({ limit: '256kb' }));
   app.use('/api', express.json({ limit: '16kb' }), apiRoutes({ db, redis, sessions, rooms, io }));
   app.use('/api', () => { throw new UserError('ไม่พบสิ่งที่เรียก', 404); });
   app.use(express.static(DIST, { index: false, setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));

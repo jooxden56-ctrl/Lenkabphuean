@@ -10,6 +10,7 @@ import { RoomPage } from './pages/Room.tsx';
 import { FriendsPage } from './pages/Friends.tsx';
 import { LeaderboardPage } from './pages/Leaderboard.tsx';
 import { HistoryPage } from './pages/History.tsx';
+import { SoloPage } from './pages/Solo.tsx';
 import { ProfilePage } from './pages/Profile.tsx';
 
 const NAV = [
@@ -119,6 +120,7 @@ function App() {
         : roomCode ? <RoomPage key={roomCode} code={roomCode} />
         : page === 'friends' ? <FriendsPage openId={arg} />
         : page === 'leaderboard' ? <LeaderboardPage />
+        : page === 'solo' && arg ? <SoloPage key={arg} id={arg} />
         : page === 'history' ? <HistoryPage />
         : page === 'u' && arg ? <ProfilePage key={arg} username={decodeURIComponent(arg)} />
         : <div className="splash"><strong>ไม่พบหน้านี้</strong><Link to="/" className="btn btn-main">ไปหน้าเกม</Link></div>}

@@ -1,27 +1,6 @@
 import type { HosTheme } from '../../shared/hos.ts';
 import { Geo, rotate, scale, translate, type Paint, type Vec3 } from './geo.ts';
-import { around, glow, paint, rock, seeded } from './sculpt.ts';
-
-type Profile = [number, number][];
-const TAU = Math.PI * 2;
-const gold = (color = '#FFC247'): Paint => ({ color, gloss: 1, finish: 'metal' });
-const lacquer = (color: string): Paint => ({ color, gloss: 1 });
-const wood = (color: string, gloss = 0.35): Paint => ({ color, gloss, finish: 'wood' });
-const marble = (color: string, gloss = 0.9): Paint => ({ color, gloss, finish: 'marble' });
-const jade = (color: string): Paint => ({ color, gloss: 1, finish: 'jade' });
-
-/** ลายกระหนก หนึ่งตัวสูงราว 1 หน่วย */
-const KRANOK: Profile = [[0, 0.04], [0.16, 0], [0.3, 0.1], [0.34, 0.26], [0.24, 0.42], [0.31, 0.56], [0.22, 0.76], [0.02, 1], [0.05, 0.78], [-0.06, 0.62], [-0.02, 0.48], [-0.17, 0.36], [-0.13, 0.22], [-0.2, 0.1]];
-const kranok = (g: Geo, size: number, depth: number, p: Paint) => g.at(scale(size, size, 1)).prism(KRANOK, depth, p).end();
-
-/** กลีบบัวหนึ่งกลีบ โค้งออกแล้วงุ้มปลาย หันไปทาง +x */
-function petal(g: Geo, p: Paint, r0: number, r1: number, y0: number, h: number, width: number, curl = 0.05, pointed = 1) {
-  g.surface(6, 7, p, (u, v) => {
-    const s = u * 2 - 1, w = Math.sin(Math.PI * (0.1 + 0.9 * v) ** (0.75 + pointed * 0.25)) * width * (1 - v * 0.15) * (v > 0.98 ? 0.1 : 1);
-    const r = r0 + (r1 - r0) * Math.sin(v * Math.PI * 0.62) - curl * v ** 4;
-    return [r - s * s * w * 0.55, y0 + h * v, s * w];
-  }, (_u, v) => [0, y0 + h * v - 0.2, 0]);
-}
+import { TAU, around, glow, gold, jade, kranok, lacquer, marble, paint, petal, rock, seeded, wood, type Profile } from './sculpt.ts';
 
 // ── หมาก: รัศมีไม่เกิน 0.42 ช่อง ─────────────────────────────────────
 /** ชุดท้องพระโรง: ฐานบัวปิดทอง ฮอสสวมชฎา */

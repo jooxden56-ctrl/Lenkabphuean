@@ -14,6 +14,7 @@ import type { LudoView } from '../shared/ludo.ts';
 import type { QuizView } from '../shared/quiz.ts';
 import type { XoView } from '../shared/xo.ts';
 import { legalMoves, type HosView } from '../shared/hos.ts';
+import { SOLO_GAMES, type SoloResult, type SoloRow, type SoloStart } from '../shared/solo/index.ts';
 import { trackById, type RacingView } from '../shared/racing.ts';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -147,7 +148,7 @@ test('ฐานข้อมูล: ทุกตารางอยู่ใน sc
   const { rows } = await server.db.query(
     `select n.nspname as schema, c.relname as name, c.relrowsecurity as rls from pg_class c join pg_namespace n on n.oid = c.relnamespace
      where c.relkind = 'r' and n.nspname in ('public', 'lenkabphuean')`);
-  assert.equal(rows.length, 8);
+  assert.equal(rows.length, 9);
   assert.ok(rows.every((r) => r.schema === 'lenkabphuean' && r.rls));
 });
 
@@ -284,6 +285,52 @@ test('XO 3D 2 คน: เล่นคิวบ์จนจบ ทุกจอเ
   const r = await results(a, 10_000);
   assert.equal(r[0].playerId, view().players[0].id);
   await leaveAll([a, b]);
+});
+
+test('เกมเดี่ยว: เซิร์ฟเวอร์คิดคะแนนเอง กันผลปลอม กันส่งซ้ำ และจัดอันดับเพื่อน', { timeout: 60_000 }, async () => {
+  const [a, b, c] = await makePlayers(3);
+  // ตึก: วางรอบแรกให้พลาดเร็ว ใช้เวลาไม่กี่วินาทีตามจริง
+  const play = (seed: number, floors: number) => {
+    const game = SOLO_GAMES.tower, s = game.create(seed), inputs: number[] = [];
+    let last = 0;
+    while (!s.over) {
+      const top = s.floors.at(-1), n = s.floors.length, axis = n & 1 ? 'x' : 'z', path = (s.since / 60) * (3.4 + 5 * (n / (n + 55))) % 20.8, out = path < 10.4 ? path - 5.2 : 15.6 - path, off = Math.abs((n & 2 ? out : -out) - top[axis]);
+      if (s.since > 8 && (n > floors ? off > 4.5 : off < 0.4)) { inputs.push(s.t - last, 1); last = s.t; game.act(s, 1); }
+      if (!s.over) game.step(s);
+    }
+    return { ticks: s.t + 1, inputs, score: s.score };
+  };
+  const round = async (p: Player, floors: number) => {
+    const start = (await p.http<SoloStart>('POST', '/solo/tower/start')).data, r = play(start.seed, floors);
+    const early = await p.http('POST', '/solo/tower/finish', { token: start.token, ticks: r.ticks, inputs: r.inputs });
+    if (r.ticks > 260) { assert.equal(early.status, 400, 'ส่งผลเร็วกว่าเวลาจริงไม่ได้'); await sleep((r.ticks / 60 - 3) * 1000 + 200); }
+    const done = early.status === 200 ? early : await p.http('POST', '/solo/tower/finish', { token: start.token, ticks: r.ticks, inputs: r.inputs });
+    assert.equal(done.status, 200);
+    assert.equal(done.data.score, r.score);
+    return { start, r, result: done.data as SoloResult };
+  };
+  const first = await round(a, 1);
+  assert.ok(first.result.isBest && first.start.best === 0);
+  assert.equal((await a.http('POST', '/solo/tower/finish', { token: first.start.token, ticks: first.r.ticks, inputs: first.r.inputs })).status, 409);
+  const better = await round(b, 4);
+  assert.ok(better.result.score > first.result.score);
+  // ผลที่ยังไม่จบ รอบของคนอื่น เกมผิด และข้อมูลเสีย ต้องถูกปฏิเสธ
+  const s = (await a.http<SoloStart>('POST', '/solo/tower/start')).data;
+  assert.ok(s.best === first.result.score && s.rivals.some((r) => r.score === better.result.score));
+  assert.equal((await b.http('POST', '/solo/tower/finish', { token: s.token, ticks: 10, inputs: [] })).status, 409);
+  assert.equal((await a.http('POST', '/solo/fruit/finish', { token: s.token, ticks: 10, inputs: [] })).status, 409);
+  assert.equal((await a.http('POST', '/solo/tower/finish', { token: s.token, ticks: 10, inputs: [1] })).status, 400);
+  assert.equal((await a.http('POST', '/solo/tower/finish', { token: s.token, ticks: 10, inputs: [], score: 999999 })).status, 400);
+  assert.equal((await a.http('POST', '/solo/__proto__/start')).status, 404);
+  assert.equal((await new Player().http('POST', '/solo/tower/start')).status, 401);
+  // อันดับ
+  await a.http('POST', '/friends', { username: b.user.username });
+  await b.http('POST', '/friends', { username: a.user.username });
+  const all = (await c.http<SoloRow[]>('GET', '/solo/tower/board?scope=all')).data.filter((r) => [a.user.id, b.user.id].includes(r.user.id));
+  assert.deepEqual(all.map((r) => r.user.id), [b.user.id, a.user.id]);
+  assert.equal((await c.http<SoloRow[]>('GET', '/solo/tower/board?scope=friends')).data.length, 0);
+  assert.deepEqual((await a.http<SoloRow[]>('GET', '/solo/tower/board?scope=friends')).data.map((r) => r.score), [better.result.score, first.result.score]);
+  assert.equal((await c.http('GET', `/users/${b.user.username}`)).data.solo.tower, better.result.score);
 });
 
 test('หมากฮอส 2 คน: เล่นผ่านเซิร์ฟเวอร์จนจบ ทุกจอเห็นตรงกันทุกตา', { timeout: 90_000 }, async () => {

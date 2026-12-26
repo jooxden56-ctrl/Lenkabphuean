@@ -6,6 +6,7 @@ import { UserError } from '../errors.ts';
 import { hashPassword, sameOrigin, verifyPassword, type Sessions } from '../auth.ts';
 import { USER_COLUMNS, areFriends, findUser, isUuid, toPublicUser } from '../users.ts';
 import { gameList, getGame } from '../games/registry.ts';
+import { soloRoutes } from './solo.ts';
 import type { RoomManager } from '../realtime/rooms.ts';
 import {
   COLOR_COUNT, FACE_COUNT,
@@ -93,7 +94,9 @@ export function apiRoutes({ db, redis, sessions, rooms, io }: Deps) {
       `select ${USER_COLUMNS}, u.created_at from lenkabphuean.users u where lower(u.username) = lower($1)`, [req.params.username]);
     if (!rows[0]) throw new UserError('ไม่พบผู้เล่นคนนี้', 404);
     const stats = await db.query('select game_id, rating, played, wins from lenkabphuean.player_stats where user_id = $1', [rows[0].id]);
+    const solo = await db.query('select game_id, max(score)::int as best from lenkabphuean.solo_runs where user_id = $1 group by game_id', [rows[0].id]);
     res.json({
+      solo: Object.fromEntries(solo.rows.map((r) => [r.game_id, r.best])),
       user: toPublicUser(rows[0]),
       joinedAt: rows[0].created_at,
       stats: stats.rows.map((r): PlayerStats => ({ gameId: r.game_id, rating: r.rating, played: r.played, wins: r.wins })),
@@ -149,6 +152,8 @@ export function apiRoutes({ db, redis, sessions, rooms, io }: Deps) {
       })),
     })));
   });
+
+  soloRoutes(api, db, redis);
 
   // ── เพื่อน ────────────────────────────────────────────────────────
 

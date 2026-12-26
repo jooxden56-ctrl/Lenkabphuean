@@ -469,3 +469,42 @@ progress::-moz-progress-bar { background: var(--sun); }
 }
 @media (min-width: 640px) and (max-width: 1100px) and (pointer: coarse) { .speed { left: 50%; transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* เกมเล่นคนเดียว: แถบบนจอไม่ใช้กระจกเบลอ เพราะภาพข้างหลังเคลื่อนตลอด */
+.solo-open, .solo-open body { overflow: hidden; overscroll-behavior: none; }
+.solo { position: fixed; inset: 0; z-index: 28; background: #14124A; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.solo-touch, .solo-touch canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.solo-bar { position: absolute; z-index: 4; top: calc(12px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left)); display: flex; gap: 8px; }
+.solo-btn { width: 46px; height: 46px; border-radius: 23px; border: 1px solid #ffffff4d; background: #14124AB3; box-shadow: inset 0 1px 0 #ffffff59, 0 4px 14px #0004; display: grid; place-items: center; cursor: pointer; }
+.solo-btn:active { transform: scale(.94); }
+.solo-btn svg, .solo-side svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.solo-hud { position: absolute; z-index: 3; top: calc(10px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right)); display: grid; justify-items: end; gap: 4px; pointer-events: none; text-shadow: 0 2px 0 #14124A99, 0 0 12px #14124A80; }
+.solo-hud > strong { font: 700 clamp(2.2rem, 1.7rem + 2.4vw, 3.4rem)/1 var(--display); font-variant-numeric: tabular-nums; }
+.solo-hud > p { font-weight: 600; min-height: 1.6em; text-align: right; }
+.solo-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 62vw; }
+.solo-chips span { position: relative; overflow: hidden; background: #14124AB3; border: 1px solid #ffffff40; border-radius: 16px; padding: 3px 13px; font-weight: 600; text-shadow: none; }
+.solo-chips b { margin-left: 6px; color: var(--sun); font-variant-numeric: tabular-nums; } .solo-chips .hot { background: #C2410C; } .solo-chips .hot b { color: #fff; }
+.solo-chips i { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--sun); transform-origin: left; }
+.solo-note { position: absolute; z-index: 3; left: 50%; bottom: calc(26px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); background: #B4233A; border-radius: 22px; padding: 8px 20px; font: 600 1.1rem var(--display); pointer-events: none; }
+.solo-hint { position: absolute; z-index: 3; inset: auto 0 calc(20% + env(safe-area-inset-bottom)); text-align: center; font: 600 1.4rem var(--display); text-shadow: 0 2px 8px #000a; pointer-events: none; padding: 0 20px; }
+.solo-side { position: absolute; z-index: 3; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 10px; pointer-events: none; }
+.solo-next, .solo-side button { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 18px; border-radius: 24px; background: #14124AD9; border: 1px solid #ffffff4d; font-weight: 600; }
+.solo-next small { color: var(--soft); font-size: .92rem; } .solo-next i { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; }
+.solo-side button { pointer-events: auto; cursor: pointer; } .solo-side button:disabled { opacity: .5; cursor: default; } .solo-side button b { color: var(--sun); }
+.solo-pops { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+.solo-pops span { position: absolute; translate: -50% -50%; font: 700 1.5rem var(--display); white-space: nowrap; text-shadow: 0 2px 0 #14124A, 0 0 10px #14124A; animation: solo-pop .9s ease-out forwards; }
+.solo-pops .hot { color: var(--sun); font-size: 2rem; } .solo-pops .stage-name { font-size: 1.7rem; }
+@keyframes solo-pop { 0% { transform: scale(.4); opacity: 0; } 18% { transform: scale(1.15); opacity: 1; } 35% { transform: scale(1); } 70% { opacity: 1; } 100% { transform: translateY(-46px); opacity: 0; } }
+.solo-card { position: absolute; z-index: 5; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(430px, calc(100vw - 28px)); max-height: min(72dvh, 640px); overflow-y: auto; background: #15144FF2; border: 1px solid #ffffff4d; border-radius: 32px; padding: 20px 22px; display: grid; gap: 10px; text-align: center; box-shadow: inset 0 1px 0 #ffffff4d, 0 16px 44px #0007; user-select: text; -webkit-user-select: text; }
+.solo-card h1 { color: var(--sun); font-size: 2rem; } .solo-card .btn-go { min-height: 56px; border-radius: 28px; font-size: 1.25rem; }
+.solo-how { display: grid; gap: 4px; text-align: left; padding: 10px 16px; background: #23237A; border-radius: 20px; }
+.solo-card details { text-align: left; } .solo-card summary { cursor: pointer; min-height: 44px; display: grid; place-items: center; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; } .solo-card .switch { justify-content: center; flex-wrap: wrap; margin-block: 4px; }
+.solo-why { color: var(--soft); font-weight: 600; } .solo-best { justify-self: center; background: var(--sun); color: #3A2400; font: 600 1.05rem var(--display); border-radius: 18px; padding: 4px 18px; }
+.solo-score { font: 700 3.6rem/1 var(--display); font-variant-numeric: tabular-nums; } .solo-rank { font-weight: 600; }
+.solo-fail { color: #FFB3BC; } .solo-fail button { background: none; border: 0; text-decoration: underline; font-weight: 700; cursor: pointer; min-height: 44px; }
+.solo-top { display: grid; gap: 8px; } .solo-top li { display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: 10px; background: var(--panel); border: 2px solid var(--line); border-radius: 18px; padding: 8px 14px 8px 8px; text-align: left; font-variant-numeric: tabular-nums; }
+.solo-top.small li { background: #23237A; border: 0; padding: 5px 14px 5px 6px; } .solo-top li.mine { background: #4B2FB0; }
+.solo-top .who { display: flex; align-items: center; gap: 10px; min-width: 0; text-decoration: none; } .solo-top .who span:last-child { min-width: 0; display: grid; } .solo-top .who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .solo-top small { color: var(--soft); font-size: .9rem; } .solo-top .place { justify-self: center; }
+@media (min-width: 860px) and (min-height: 521px) { .solo-card { left: auto; right: max(24px, 5vw); bottom: auto; top: 50%; transform: translateY(-50%); max-height: calc(100dvh - 130px); } }
+@media (max-width: 420px) { .solo-chips { max-width: 74vw; } }
+@media (max-height: 520px) and (orientation: landscape) { .solo-card { left: auto; right: calc(14px + env(safe-area-inset-right)); bottom: 10px; transform: none; max-height: calc(100dvh - 20px); width: min(360px, 46vw); padding: 14px 18px; } .solo-side { justify-content: flex-start; left: 14px; } }

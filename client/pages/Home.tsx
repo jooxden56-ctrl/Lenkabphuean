@@ -4,6 +4,7 @@ import { report, send, useStore, watchLobby } from '../store.ts';
 import { go } from '../router.ts';
 import { Button } from '../ui/kit.tsx';
 import { gameArt } from '../ui/art.tsx';
+import { SOLO, type SoloMeta } from '../../shared/solo/index.ts';
 
 export async function enter(event: string, payload: object) {
   const room = await send<RoomView>(event, payload);
@@ -37,6 +38,17 @@ function GameTile({ game }: { game: GameMeta }) {
   );
 }
 
+function SoloTile({ game }: { game: SoloMeta }) {
+  return (
+    <article className="game">
+      <img src={gameArt(game.id).image} alt="" width="800" height="560" />
+      <h3>{game.name}</h3>
+      <p>{game.tagline}</p>
+      <div className="game-actions"><Button kind="play" onClick={() => go(`/solo/${game.id}`)}>เล่นเลย</Button></div>
+    </article>
+  );
+}
+
 export function Home() {
   const games = useStore((s) => s.games);
   const lobby = useStore((s) => s.lobby);
@@ -55,8 +67,10 @@ export function Home() {
           <button className="btn btn-main" type="submit" disabled={code.length !== 5}>เข้าห้อง</button>
         </form>
       </Hero>
-      <h2 className="section-title">เกมแนะนำ</h2>
+      <h2 className="section-title">เล่นกับเพื่อน</h2>
       <div className="games">{games.map((g) => <GameTile key={g.id} game={g} />)}</div>
+      <h2 className="section-title">เล่นคนเดียว</h2>
+      <div className="games">{SOLO.map((g) => <SoloTile key={g.id} game={g} />)}</div>
       <section className="open-rooms">
         <h2 className="section-title">ห้องที่เปิดรับอยู่</h2>
         {!lobby.length && <p className="muted">ยังไม่มีห้องสาธารณะ กด “หาคู่เล่น” แล้วระบบจะเปิดห้องให้คนอื่นเข้ามา</p>}

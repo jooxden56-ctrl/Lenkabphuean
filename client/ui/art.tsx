@@ -1,4 +1,4 @@
-const COLORS: Record<string, string> = { ludo: '#FF5B5B', quiz: '#7A4BFF', racing: '#17B26A', xo: '#E0459B', hos: '#E8A020' };
+const COLORS: Record<string, string> = { ludo: '#FF5B5B', quiz: '#7A4BFF', racing: '#17B26A', xo: '#E0459B', hos: '#E8A020', runner: '#FF7A2E', tower: '#2F9BFF', fruit: '#E0407A' };
 
 /** ภาพและสีประจำเกม เกมที่ไม่มีภาพใช้ภาพปกแทน */
 export const gameArt = (id: string) => ({ image: COLORS[id] ? `/art/${id}.webp` : '/art/hero-m.webp', color: COLORS[id] ?? '#2F5BFF' });

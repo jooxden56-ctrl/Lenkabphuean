@@ -1,6 +1,6 @@
 #!/bin/sh
 # สร้างภาพทั้งหมดใหม่ลง public/art (ต้องมี g++ และ Python ที่มี Pillow)
-# ยกเว้น hos.webp ซึ่งถ่ายจากฉาก "ท้องพระโรงทอง" ของเกมจริง ขนาด 800x560
+# ยกเว้น hos runner tower และ fruit ซึ่งถ่ายจากฉากในเกมจริง ขนาด 800x560
 set -e
 cd "$(dirname "$0")"
 T=$(mktemp -d)

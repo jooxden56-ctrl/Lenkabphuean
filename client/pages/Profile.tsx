@@ -4,6 +4,7 @@ import { api, report, setState, signedOut, toast, useStore } from '../store.ts';
 import { go } from '../router.ts';
 import { AVATAR_NAMES, Avatar, Button, Empty, PLAYER_COLORS, PLAYER_COLOR_NAMES } from '../ui/kit.tsx';
 import { gameArt } from '../ui/art.tsx';
+import { SOLO } from '../../shared/solo/index.ts';
 
 function Editor({ me }: { me: PublicUser }) {
   const [name, setName] = useState(me.displayName);
@@ -39,9 +40,9 @@ function Editor({ me }: { me: PublicUser }) {
 export function ProfilePage({ username }: { username: string }) {
   const me = useStore((s) => s.me!);
   const games = useStore((s) => s.games);
-  const [data, setData] = useState<{ user: PublicUser; stats: PlayerStats[] } | null>(null);
+  const [data, setData] = useState<{ user: PublicUser; stats: PlayerStats[]; solo: Record<string, number> } | null>(null);
   const [error, setError] = useState('');
-  useEffect(() => { api<{ user: PublicUser; stats: PlayerStats[] }>('GET', `/users/${encodeURIComponent(username)}`).then(setData).catch((e: Error) => setError(e.message)); }, [username]);
+  useEffect(() => { api<{ user: PublicUser; stats: PlayerStats[]; solo: Record<string, number> }>('GET', `/users/${encodeURIComponent(username)}`).then(setData).catch((e: Error) => setError(e.message)); }, [username]);
   if (error) return <Empty title={error} />;
   if (!data) return null;
   const mine = data.user.id === me.id;
@@ -64,6 +65,7 @@ export function ProfilePage({ username }: { username: string }) {
               </li>
             );
           })}
+          {SOLO.map((g) => <li key={g.id}><i style={{ background: gameArt(g.id).color }} /><b>{g.name}</b>{data.solo[g.id] ? <span>สูงสุด <b>{data.solo[g.id].toLocaleString('en-US')}</b></span> : <span className="muted">ยังไม่เคยเล่น</span>}</li>)}
         </ul>
         {!mine && <Button kind="main" onClick={async () => { await api('POST', '/friends', { username: user.username }); toast('ส่งคำขอเป็นเพื่อนแล้ว'); }}>ขอเป็นเพื่อน</Button>}
       </div>
