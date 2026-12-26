@@ -29,7 +29,7 @@ function GameTile({ game }: { game: GameMeta }) {
       <h3>{game.name}</h3>
       <p>{game.tagline}</p>
       <div className="game-actions">
-        <span className="pill">{game.minPlayers}–{game.maxPlayers} คน</span>
+        <span className="pill">{game.minPlayers === game.maxPlayers ? game.maxPlayers : `${game.minPlayers}–${game.maxPlayers}`} คน</span>
         <Button kind="play" onClick={() => enter('room:create', { gameId: game.id })}>สร้างห้อง</Button>
         <Button kind="plain" onClick={() => enter('room:quick', { gameId: game.id })}>หาคู่เล่น</Button>
       </div>

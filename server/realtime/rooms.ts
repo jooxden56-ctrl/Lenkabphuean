@@ -272,9 +272,10 @@ export class RoomManager {
   configure(hostId: string, input: { gameId?: unknown; isPublic?: unknown; maxPlayers?: unknown; options?: unknown }) {
     const room = this.hosted(hostId);
     const game = getGame(input.gameId ?? room.gameId);
-    const max = this.cleanMax(game, input.maxPlayers ?? room.maxPlayers);
-    if (max < room.players.length) throw new UserError('ในห้องมีผู้เล่นมากกว่าจำนวนที่ตั้ง');
     const changedGame = game.meta.id !== room.gameId;
+    if (game.meta.maxPlayers < room.players.length) throw new UserError(`${game.meta.name} เล่นได้ไม่เกิน ${game.meta.maxPlayers} คน แต่ในห้องมี ${room.players.length} คน`);
+    const max = this.cleanMax(game, input.maxPlayers ?? (changedGame ? undefined : room.maxPlayers));
+    if (max < room.players.length) throw new UserError('ในห้องมีผู้เล่นมากกว่าจำนวนที่ตั้ง');
     room.options = cleanOptions(game, input.options ?? (changedGame ? {} : room.options));
     room.gameId = game.meta.id;
     room.maxPlayers = max;

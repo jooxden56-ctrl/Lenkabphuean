@@ -12,6 +12,7 @@ import type { Config } from '../server/config.ts';
 import type { Ack, Friend, GameUpdate, LeaderboardRow, MatchSummary, PublicUser, RoomView } from '../shared/types.ts';
 import type { LudoView } from '../shared/ludo.ts';
 import type { QuizView } from '../shared/quiz.ts';
+import type { XoView } from '../shared/xo.ts';
 import { trackById, type RacingView } from '../shared/racing.ts';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -257,6 +258,31 @@ test('Ludo 2 คน: เล่นจนจบ ทุกจอเห็นตร�
   assert.deepEqual(profile.stats, [{ gameId: 'ludo', rating: 1016, played: 1, wins: 1 }]);
   assert.ok(profile.user.xp > 0);
   await leaveAll(ps);
+});
+
+test('XO 3D 2 คน: เล่นคิวบ์จนจบ ทุกจอเห็นตรงกัน และห้องรับได้แค่สองคน', { timeout: 60_000 }, async () => {
+  const [a, b, c] = await makePlayers(3);
+  const code = (await a.send<RoomView>('room:create', { gameId: 'xo', options: { mode: 'cube', target: 1, theme: 'loy' }, maxPlayers: 8 })).code;
+  await b.send('room:join', { code });
+  await c.fails('room:join', { code }, /เต็ม/);
+  await a.send('room:configure', { gameId: 'quiz' });
+  await c.send('room:join', { code });
+  await a.fails('room:configure', { gameId: 'xo' }, /ไม่เกิน 2 คน/);
+  await c.send('room:leave');
+  await a.send('room:configure', { gameId: 'xo', options: { mode: 'cube', target: 1, theme: 'loy' } });
+  await b.send('room:ready', { ready: true });
+  await a.send('room:start');
+  await until('เริ่ม', () => a.game?.gameId === 'xo' && b.game?.gameId === 'xo');
+  const view = () => a.game!.view as XoView;
+  assert.equal(view().theme, 'loy');
+  const who = (i: number) => [a, b].find((p) => p.user.id === view().players[i].id)!;
+  await who(1).fails('game:action', { action: { type: 'place', cell: 0 } }, /ยังไม่ถึงตา/);
+  for (const [i, cell] of [[0, 0], [1, 1], [0, 13], [1, 2], [0, 26]]) await who(i).send('game:action', { action: { type: 'place', cell } });
+  await until('ชนะ', () => view().phase === 'roundEnd');
+  assert.deepEqual(a.game!.view, b.game!.view);
+  const r = await results(a, 10_000);
+  assert.equal(r[0].playerId, view().players[0].id);
+  await leaveAll([a, b]);
 });
 
 test('Quiz 8 คน: ตอบพร้อมกัน เฉลยไม่หลุดก่อนเวลา และจัดอันดับ', { timeout: 120_000 }, async () => {

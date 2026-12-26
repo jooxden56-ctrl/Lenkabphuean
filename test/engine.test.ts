@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { ludo } from '../server/games/ludo.ts';
 import { quiz } from '../server/games/quiz.ts';
 import { racing } from '../server/games/racing.ts';
+import { xo } from '../server/games/xo.ts';
+import { linesFor } from '../shared/xo.ts';
 import { ratingChanges } from '../server/realtime/results.ts';
 import type { EngineContext, GameModule } from '../server/games/module.ts';
 import { boardGeometry, goalStep, isSafeCell, ringCell, ringEnd, ringSize } from '../shared/ludo.ts';
@@ -193,6 +195,72 @@ test('Racing: 8 คันแข่งจนจบ และส่งคำสั
   const times = s.racers.map((x: any) => x.finishMs ?? 1e9).sort((a: number, b: number) => a - b);
   const cheat = s.racers.find((x: any) => x.id === 'p7')!.finishMs ?? 1e9;
   assert.ok(cheat > times[0] * 0.9);
+});
+
+const xoOptions = { mode: 'classic', theme: 'space', target: 2, meteors: 'on' };
+const newXo = (o = {}) => xo.create(['a', 'b'], { ...xoOptions, ...o }, undefined, at(0, () => 1));
+const put = (s: any, ...cells: number[]) => cells.forEach((cell) => xo.action(s, s.players[s.turn].id, { type: 'place', cell }, at(1)));
+
+test('XO: แนวชนะครบ 8 แนวในกระดานเดียว และ 49 แนวในคิวบ์', () => {
+  assert.equal(linesFor('classic').length, 8);
+  const cube = linesFor('cube');
+  assert.equal(cube.length, 49);
+  assert.equal(new Set(cube.map((l) => [...l].sort((a, b) => a - b).join())).size, 49);
+});
+
+test('XO: ชนะ เสมอ สลับคนเริ่ม และจบเมื่อครบจำนวนตา', () => {
+  const s = newXo();
+  code(() => xo.action(s, 'b', { type: 'place', cell: 0 }, at(1)));
+  put(s, 0, 3, 1, 4);
+  code(() => put(s, 0));
+  put(s, 2);
+  assert.deepEqual([s.phase, s.winner, s.line], ['roundEnd', 0, [0, 1, 2]]);
+  code(() => put(s, 5));
+  xo.advance(s, at(s.deadline));
+  assert.equal(s.turn, 1, 'ตาที่สอง O เริ่ม');
+  put(s, 0, 1, 2, 4, 3, 5, 7, 6, 8);
+  assert.deepEqual([s.phase, s.winner], ['roundEnd', null]);
+  xo.advance(s, at(s.deadline));
+  put(s, 0, 3, 1, 4, 2);
+  xo.advance(s, at(s.deadline));
+  assert.equal(xo.isOver(s), true);
+  assert.deepEqual(xo.standings(s).map((r) => [r.playerId, r.placement]), [['a', 1], ['b', 2]]);
+});
+
+test('XO คิวบ์: ชนะทแยงทะลุสามชั้น', () => {
+  const s = newXo({ mode: 'cube' });
+  put(s, 0, 1, 13, 2, 26);
+  assert.deepEqual([s.winner, s.line], [0, [0, 13, 26]]);
+});
+
+test('XO อุกกาบาต: ทำลายหมากคู่แข่งได้ตาละครั้งและเสียตาเดิน', () => {
+  const s = newXo();
+  code(() => xo.action(s, 'a', { type: 'meteor', cell: 0 }, at(1)));
+  put(s, 0);
+  xo.action(s, 'b', { type: 'meteor', cell: 0 }, at(1));
+  assert.deepEqual([s.cells[0], s.turn, s.order.length], [null, 0, 0]);
+  put(s, 0);
+  code(() => xo.action(s, 'b', { type: 'meteor', cell: 0 }, at(1)));
+  const off = newXo({ meteors: 'off' });
+  put(off, 0);
+  code(() => xo.action(off, 'b', { type: 'meteor', cell: 0 }, at(1)));
+});
+
+test('XO หมากสลาย: ลงตัวที่สี่แล้วตัวแรกหาย และตัวที่หายไม่นับเป็นแนวชนะ', () => {
+  const s = newXo({ mode: 'vanish' });
+  put(s, 0, 3, 1, 4, 8, 7);
+  put(s, 2);
+  assert.equal(s.cells[0], null);
+  assert.equal(s.phase, 'play', '0-1-2 ไม่ชนะเพราะ 0 หายไปแล้ว');
+  assert.equal(s.last!.vanished, 0);
+});
+
+test('XO: เล่นอัตโนมัติจนจบได้ทุกโหมด และผู้เล่นอัตโนมัติไม่พลาดตาชนะ', () => {
+  for (const mode of ['classic', 'cube', 'vanish']) for (let i = 0; i < 20; i++) playOut(xo, xo.create(['a', 'b'], { ...xoOptions, mode, theme: 'random', target: 3 }, undefined, at(0)));
+  const s = newXo();
+  put(s, 0, 3, 1, 4);
+  xo.advance(s, at(s.deadline));
+  assert.equal(s.winner, 0);
 });
 
 test('ทุกเกม: ผู้เล่นที่ออกกลางเกมได้อันดับท้าย', () => {

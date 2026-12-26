@@ -175,6 +175,7 @@ export class RacingScene {
   render(cars: CarPose[], focusId: string, dt: number, t: number) {
     const focus = cars.find((c) => c.id === focusId) ?? cars[0];
     if (!focus) return;
+    this.r.adapt(dt);
     this.yaw ??= focus.angle;
     const turn = Math.atan2(Math.sin(focus.angle - this.yaw), Math.cos(focus.angle - this.yaw));
     this.yaw += turn * (1 - Math.exp(-dt / 170));

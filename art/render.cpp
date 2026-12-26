@@ -238,6 +238,13 @@ void map(V p) {
     V q = p - V(0, .35f, 2.75f); F a = atan2f(q.y - .45f, q.x); V t = q - V(0, .45f, 0); F arc = torus(t, .72f, .25f); bool cutq = a < -1.35f || a > 2.95f; if (cutq) arc = min(sph(t - V(.72f * cosf(-1.35f), .72f * sinf(-1.35f), 0), .25f), sph(t - V(-.72f, .13f, 0), .25f));
     U(smin(arc, rc(q, {.14f, -.27f, 0}, {0, -.72f, 0}, .25f, .24f), .08f), YELLOW); U(sph(q - V(0, -1.35f, 0), .3f), YELLOW);
     gem(rz(p - V(-4.4f, 2.0f, 0), .4f), .75f, PINK); gem(rz(p - V(4.5f, 2.2f, -.5f), -.3f), .65f, CYAN); gem(rz(p - V(-4.3f, -2.1f, .5f), .8f), .6f, GREEN); gem(rz(p - V(4.4f, -1.9f, .5f), .2f), .8f, ORANGE);
+  } else if (scene == "xo") {
+    for (int l = 0; l < 3; l++) { F y = (l - 1) * 2.7f; U(box(p - V(0, y, 0), {3.3f, .13f, 3.3f}, .12f), l == 1 ? PURPLE : BLUE);
+      for (int s = -1; s < 2; s += 2) { U(box(p - V(s * 1.05f, y + .13f, 0), {.05f, .05f, 3.2f}, .03f), GLASS); U(box(p - V(0, y + .13f, s * 1.05f), {3.2f, .05f, .05f}, .03f), GLASS); } }
+    auto X = [&](V at) { V q = ry(p - at, .785f); U(smin(box(q, {1.05f, .24f, .24f}, .16f), box(q, {.24f, .24f, 1.05f}, .16f), .1f), PINK); };
+    auto O = [&](V at) { V q = p - at; U(torus(V(q.x, q.z, q.y), .66f, .24f), YELLOW); };
+    X({-2.1f, -2.3f, 2.1f}); X({0, .42f, 0}); X({2.1f, 3.12f, -2.1f}); O({2.1f, -2.3f, 2.1f}); O({-2.1f, .42f, 2.1f}); O({0, 3.12f, 2.1f}); O({-2.1f, 3.12f, -2.1f}); X({2.1f, .42f, 2.1f}); O({0, -2.3f, 2.1f});
+    gem(rz(p - V(-6.2f, 2.8f, -1), .4f), .8f, CYAN); gem(rz(p - V(6.3f, -1.8f, 1), -.3f), .75f, ORANGE); U(sph(p - V(6.6f, 3.6f, -4), 1.3f), CYAN); U(torus(rx(rz(p - V(6.6f, 3.6f, -4), .3f), 1.25f), 2.0f, .14f), GOLD);
   } else if (scene == "racing") {
     U(p.y + 0.f, ROAD, p); kart(ry(p - V(-.2f, .02f, .6f), .75f), RED, 0); kart(ry(p - V(-4.6f, .02f, -5.2f), .8f), BLUE, 1); kart(ry(p - V(3.9f, .02f, -7.4f), .65f), YELLOW, 2);
     V f = rz(p - V(3.1f, 0, -2.2f), -.16f); U(rc(f, {0, 0, 0}, {0, 5.6f, 0}, .09f, .09f), STONE); V k = f - V(1.65f, 4.5f, .22f * sinf(f.x * 2.2f)); U(box(k, {1.6f, 1.05f, .04f}, .03f) * .75f, FLAG, k);
@@ -304,6 +311,7 @@ V material(V p, V n, F &spec, F &sss, F &emit) {
       return k; }
     case ORB: { spec = 1.2f; V d = norm(l); F s = ss(.0f, 1.f, d.y * .5f + .5f); F r = ss(.93f, .99f, sinf(d.y * 14)); emit = .22f; return mix(mix(hex(0x5B1FD6), hex(0x3B7BFF), s), hex(0xB18CFF), r * .5f); }
     case ROAD: { spec = .05f; V q = ry(l, .75f); if (fabsf(q.x) > 8.2f) return mix(hex(0x5CCB3E), hex(0x7FDB4B), (int)floorf(q.z * .4f) & 1); if (fabsf(q.x) > 7.4f) return ((int)floorf(q.z * .7f) & 1) ? hex(0xF23B3B) : hex(0xF7F8FF); if (fabsf(q.x) < .13f && fmodf(q.z + 100, 3) < 1.7f) return hex(0xFFFFFF); return hex(0x5A5F88); }
+    case GLASS: emit = .9f; return hex(0x9FE8FF);
     case STONE: spec = .15f; if (scene == "hero") return hex(0xE3C6F5); return hex(0xCDD5EE); case ROOF: return hex(0x7C4DEB);
     case FLAG: return ((int)floorf(l.x * 2.5f + 50) + (int)floorf(l.y * 2.5f + 50)) & 1 ? hex(0x1B1D3A) : hex(0xFAFBFF);
     case DICE: { spec = .7f; V q = {fabsf(l.x), fabsf(l.y), fabsf(l.z)}; F u, v; int k; if (q.x > q.y && q.x > q.z) { u = l.y; v = l.z; k = l.x > 0 ? 3 : 4; } else if (q.y > q.z) { u = l.x; v = l.z; k = l.y > 0 ? 5 : 2; } else { u = l.x; v = l.y; k = l.z > 0 ? 6 : 1; }
@@ -316,7 +324,7 @@ V material(V p, V n, F &spec, F &sss, F &emit) {
 F noise(F x, F y) { auto h = [](int a, int b) { unsigned n = a * 374761393u + b * 668265263u; n = (n ^ (n >> 13)) * 1274126177u; return ((n ^ (n >> 16)) & 65535) / 65535.f; }; int i = (int)floorf(x), j = (int)floorf(y); F u = x - i, v = y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); return mixf(mixf(h(i, j), h(i + 1, j), u), mixf(h(i, j + 1), h(i + 1, j + 1), u), v); }
 F fbm(F x, F y) { F a = 0, s = .5f; for (int i = 0; i < 5; i++) { a += s * noise(x, y); x = x * 2.03f + 7; y = y * 2.03f + 3; s *= .5f; } return a; }
 V sky(V d, F u, F v) {
-  if (scene == "quiz") { F r = sqrtf((u - .5f) * (u - .5f) + (v - .5f) * (v - .5f) * .6f); F a = atan2f(v - .5f, u - .5f); F ray = ss(.45f, .55f, sinf(a * 12) * .5f + .5f); V c = mix(hex(0x8B4DFF), hex(0x2A1C9E), ss(0, .65f, r)); return c * (1 + .13f * ray * ss(.1f, .4f, r)); }
+  if (scene == "quiz" || scene == "xo") { F r = sqrtf((u - .5f) * (u - .5f) + (v - .5f) * (v - .5f) * .6f); F a = atan2f(v - .5f, u - .5f); F ray = ss(.45f, .55f, sinf(a * 12) * .5f + .5f); V c = mix(hex(0x8B4DFF), hex(0x2A1C9E), ss(0, .65f, r)); return c * (1 + .13f * ray * ss(.1f, .4f, r)); }
   F t = cl(v); V top = scene == "hero" ? hex(0x4B6BFF) : hex(0x3E8BFF), mid = scene == "hero" ? hex(0x9A8BFF) : hex(0x86C8FF), low = scene == "hero" ? hex(0xFFC4EE) : hex(0xE2F6FF);
   if (scene == "ludo") { top = hex(0x2E5BFF); mid = hex(0x6B6BFF); low = hex(0xB28CFF); }
   V c = t < .5f ? mix(low, mid, t * 2) : mix(mid, top, t * 2 - 1);
@@ -329,6 +337,7 @@ int main(int ac, char **av) {
   if (scene == "hero") { ro = {-.4f + shift, .35f + lift, 17}; ta = {-.4f + shift, -.1f + lift, 0}; fov = .245f * zoom; }
   else if (alpha) { ro = {0, .1f, 9.5f}; ta = {0, scene[2] == '4' ? .02f : -.02f, 0}; fov = .168f; }
   else if (scene == "ludo") { ro = {3.5f, 15.5f, 15.5f}; ta = {.1f, .35f, .3f}; fov = .36f; }
+  else if (scene == "xo") { ro = {8.5f, 8.2f, 14.5f}; ta = {.1f, .35f, 0}; fov = .33f; }
   else if (scene == "quiz") { ro = {0, 0, 14}; ta = {0, 0, 0}; fov = .27f; }
   else { ro = {.6f, 3.1f, 10.8f}; ta = {.2f, 1.75f, -.2f}; fov = .32f; }
   V f = norm(ta - ro), r = norm(cross(f, {0, 1, 0})), up = cross(r, f); vector<F> img(W * H * 4);

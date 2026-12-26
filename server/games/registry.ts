@@ -4,9 +4,10 @@ import type { GameModule } from './module.ts';
 import { ludo } from './ludo.ts';
 import { quiz } from './quiz.ts';
 import { racing } from './racing.ts';
+import { xo } from './xo.ts';
 
 /** เพิ่มเกมใหม่: เขียนโมดูลตาม GameModule แล้วใส่ไว้ในรายการนี้ */
-const modules: GameModule[] = [ludo, quiz, racing];
+const modules: GameModule[] = [xo, ludo, quiz, racing];
 
 const byId = new Map(modules.map((m) => [m.meta.id, m]));
 export const gameList = modules.map((m) => m.meta);

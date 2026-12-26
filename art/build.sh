@@ -8,7 +8,7 @@ g++ -Ofast -march=native -fopenmp -w render.cpp -o "$T/render"
 "$T/render" hero 1000 800 3 "$T/hero-m.pam" 4.4
 "$T/render" hero 1100 1000 3 "$T/hero-l.pam" 4.7 1.42 1.75
 for i in 0 1 2 3 4 5; do "$T/render" av$i 288 288 4 "$T/av$i.pam"; done
-for s in ludo quiz racing; do "$T/render" $s 800 560 3 "$T/$s.pam"; done
+for s in ludo quiz racing xo; do "$T/render" $s 800 560 3 "$T/$s.pam"; done
 python3 - "$T" <<'P'
 import glob, os, sys
 import numpy as np

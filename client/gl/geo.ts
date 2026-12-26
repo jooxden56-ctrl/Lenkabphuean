@@ -122,6 +122,16 @@ export class Geo {
     for (let i = 1; i < base.length - 1; i++) this.indices.push(base[0], ...(area > 0 ? [base[i + 1], base[i]] : [base[i], base[i + 1]]));
     return this;
   }
+  /** แผ่นแสงฟุ้ง สว่างตรงกลางแล้วจางเป็นดำที่ขอบ ใช้กับการวาดแบบบวกแสง */
+  halo(paint: Paint = { color: '#FFFFFF', tint: true, glow: true }) {
+    const base = this.vertices.length / STRIDE, rings = [[0, 1], [0.12, 0.62], [0.3, 0.24], [0.6, 0.06], [1, 0]], n = 20;
+    for (const [r, k] of rings) for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; this.vertex([Math.cos(a) * r, Math.sin(a) * r, 0], [0, 0, 1], [k, k, k], paint); }
+    for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < n; i++) {
+      const a = base + j * n + i, b = base + j * n + ((i + 1) % n);
+      this.indices.push(a, b, a + n, b, b + n, a + n);
+    }
+    return this;
+  }
   star(R: number, y: number, paint: Paint) {
     const pt = (i: number): [number, number] => { const a = (i / 10) * Math.PI * 2 - Math.PI / 2, r = i % 2 ? R * 0.45 : R; return [Math.cos(a) * r, Math.sin(a) * r]; };
     for (let i = 0; i < 10; i++) this.flat([[0, 0], pt(i), pt(i + 1)], y, paint);

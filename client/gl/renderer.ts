@@ -1,3 +1,4 @@
+import { SCENIC_SKY } from './skies.ts';
 import { Geo, STRIDE, identity, lookAt, multiply, normalize, ortho, rgb, type Mat4, type Vec3 } from './geo.ts';
 
 const SHADOW_SIZE = 2048;
@@ -10,7 +11,7 @@ void main(){ vec4 p=uModel*vec4(aPos,1.); vPos=p.xyz; vNormal=mat3(uModel)*aNorm
 const FS = `#version 300 es
 precision highp float; precision highp sampler2DShadow;
 in vec3 vPos, vNormal, vColor; in vec4 vShadow; in float vGloss;
-uniform vec3 uEye, uSun, uFog, uSkyLight, uGroundLight; uniform vec2 uFogRange; uniform sampler2DShadow uShadow;
+uniform vec3 uEye, uSun, uFog, uSkyLight, uGroundLight; uniform vec2 uFogRange; uniform float uAlpha, uAdd; uniform sampler2DShadow uShadow;
 out vec4 o;
 void main(){
   vec3 n=normalize(vNormal), v=normalize(uEye-vPos), h=normalize(uSun+v);
@@ -24,8 +25,10 @@ void main(){
   float nh=max(dot(n,h),0.); c+=vec3(1.,.97,.9)*(pow(nh,70.)*1.5+pow(nh,14.)*.14)*gloss*lit*step(0.,nl);
   c+=uSkyLight*pow(1.-max(dot(n,v),0.),3.)*(.08+gloss*.26);
   if(vGloss>1.5) c=vColor*1.35;
+  if(uAdd>.5){ o=vec4(pow(clamp(vColor*uAlpha,0.,1.),vec3(1./1.6)),1.); return; }
+  float a=uAlpha<1.?mix(uAlpha,1.,pow(1.-abs(dot(n,v)),3.)*.55):1.;
   c=mix(c,uFog,smoothstep(uFogRange.x,uFogRange.y,distance(uEye,vPos)));
-  c=c/(1.+c*.22)*1.12; o=vec4(pow(clamp(c,0.,1.),vec3(1./2.2)),1.);
+  c=c/(1.+c*.22)*1.12; o=vec4(pow(clamp(c,0.,1.),vec3(1./2.2)),a);
 }`;
 const SKY_VS = `#version 300 es
 out vec2 vUv; void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.; vUv=p; gl_Position=vec4(p,1.,1.); }`;
@@ -42,14 +45,16 @@ const DEPTH_FS = `#version 300 es
 precision lowp float; void main(){}`;
 
 export interface Mesh { vao: WebGLVertexArrayObject; count: number }
-export interface Item { mesh: Mesh; model?: Mat4; tint?: Vec3; shadow?: boolean }
+export interface Item { mesh: Mesh; model?: Mat4; tint?: Vec3; shadow?: boolean; /** น้อยกว่า 1 = แก้ว */ alpha?: number; /** บวกแสงลงบนภาพ สีดำคือโปร่งใส */ glow?: boolean }
 export interface Frame {
   projection: Mat4; eye: Vec3; target: Vec3; up?: Vec3;
   /** บริเวณที่คำนวณเงา */
   shadowCenter: Vec3; shadowRadius: number;
   items: Item[];
+  /** วินาที ใช้กับท้องฟ้าที่เคลื่อนไหว */
+  time?: number;
 }
-export interface Look { top: string; horizon: string; skyLight: string; groundLight: string; fog: [number, number]; sun: Vec3 }
+export interface Look { top: string; horizon: string; skyLight: string; groundLight: string; fog: [number, number]; sun: Vec3; /** ฉากพิเศษแทนท้องฟ้าธรรมดา */ scenic?: 1 | 2 | 3 | 4 }
 
 const WHITE: Vec3 = [1, 1, 1];
 const NO_MOVE = identity();
@@ -62,7 +67,10 @@ export class Renderer {
   private shadowTexture: WebGLTexture;
   private shadowBuffer: WebGLFramebuffer;
   private empty: WebGLVertexArrayObject;
-  private look: { [K in keyof Look]: Look[K] extends string ? Vec3 : Look[K] };
+  private look: { top: Vec3; horizon: Vec3; skyLight: Vec3; groundLight: Vec3; fog: [number, number]; sun: Vec3; scenic: number };
+  private size = { w: 1, h: 1, max: 1 };
+  private quality = 1;
+  private slow = 0;
   width = 1;
   height = 1;
   viewProjection = identity();
@@ -73,8 +81,8 @@ export class Renderer {
     this.gl = gl;
     this.main = new Program(gl, VS, FS);
     this.depth = new Program(gl, DEPTH_VS, DEPTH_FS);
-    this.sky = options.sky ? new Program(gl, SKY_VS, SKY_FS) : null;
-    this.look = { top: rgb(look.top), horizon: rgb(look.horizon), skyLight: rgb(look.skyLight), groundLight: rgb(look.groundLight), fog: look.fog, sun: normalize(look.sun) };
+    this.sky = options.sky ? new Program(gl, SKY_VS, look.scenic ? SCENIC_SKY : SKY_FS) : null;
+    this.look = { top: rgb(look.top), horizon: rgb(look.horizon), skyLight: rgb(look.skyLight), groundLight: rgb(look.groundLight), fog: look.fog, sun: normalize(look.sun), scenic: look.scenic ?? 0 };
     this.empty = gl.createVertexArray()!;
     this.shadowTexture = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.shadowTexture);
@@ -103,9 +111,19 @@ export class Renderer {
     return { vao, count: geo.indices.length };
   }
 
+  /** เครื่องที่วาดไม่ทันจะค่อย ๆ ลดความละเอียดลง เพื่อให้ภาพลื่นก่อนคมชัด */
+  adapt(dt: number) {
+    this.slow = this.slow * 0.96 + (dt > 26 && dt < 200 ? 0.04 : 0);
+    if (this.slow < 0.7 || this.quality <= 0.4) return;
+    this.slow = 0;
+    this.quality *= 0.75;
+    this.resize(this.size.w, this.size.h, this.size.max);
+  }
+
   resize(cssWidth: number, cssHeight: number, maxPixels: number) {
+    this.size = { w: cssWidth, h: cssHeight, max: maxPixels };
     const canvas = this.gl.canvas as HTMLCanvasElement;
-    const dpr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(maxPixels / Math.max(1, cssWidth * cssHeight)));
+    const dpr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(maxPixels / Math.max(1, cssWidth * cssHeight))) * Math.sqrt(this.quality);
     this.width = cssWidth;
     this.height = cssHeight;
     canvas.width = Math.max(1, Math.round(cssWidth * dpr));
@@ -137,7 +155,7 @@ export class Renderer {
     gl.viewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     this.depth.use().mat('uLight', light);
-    for (const i of f.items) if (i.shadow !== false) { this.depth.mat('uModel', i.model ?? NO_MOVE); this.drawMesh(i.mesh); }
+    for (const i of f.items) if (i.shadow !== false && !i.glow) { this.depth.mat('uModel', i.model ?? NO_MOVE); this.drawMesh(i.mesh); }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -147,16 +165,34 @@ export class Renderer {
     p.mat('uView', this.viewProjection).mat('uLight', light);
     p.vec('uEye', f.eye).vec('uSun', sun).vec('uFog', this.look.horizon).vec('uSkyLight', this.look.skyLight).vec('uGroundLight', this.look.groundLight);
     gl.uniform2f(p.at('uFogRange'), ...this.look.fog);
-    for (const i of f.items) { p.mat('uModel', i.model ?? NO_MOVE).vec('uTint', i.tint ?? WHITE); this.drawMesh(i.mesh); }
+    const paint = (i: Item) => { p.mat('uModel', i.model ?? NO_MOVE).vec('uTint', i.tint ?? WHITE); gl.uniform1f(p.at('uAlpha'), i.alpha ?? 1); this.drawMesh(i.mesh); };
+    gl.uniform1f(p.at('uAdd'), 0);
+    for (const i of f.items) if (!i.glow && (i.alpha ?? 1) >= 1) paint(i);
 
     if (this.sky) {
       const tx = 1 / f.projection[0], ty = 1 / f.projection[5];
       gl.depthFunc(gl.LEQUAL);
-      this.sky.use().vec('uF', [-view[2], -view[6], -view[10]]).vec('uR', [view[0] * tx, view[4] * tx, view[8] * tx]).vec('uU', [view[1] * ty, view[5] * ty, view[9] * ty]).vec('uTop', this.look.top).vec('uLow', this.look.horizon);
+      this.sky.use().vec('uF', [-view[2], -view[6], -view[10]]).vec('uR', [view[0] * tx, view[4] * tx, view[8] * tx]).vec('uU', [view[1] * ty, view[5] * ty, view[9] * ty]).vec('uTop', this.look.top).vec('uEye', f.eye).vec('uLow', this.look.horizon);
+      gl.uniform1f(this.sky.at('uTime'), f.time ?? 0);
+      gl.uniform1i(this.sky.at('uKind'), this.look.scenic);
       gl.bindVertexArray(this.empty);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.depthFunc(gl.LESS);
     }
+
+    const depthOf = (i: Item) => { const m = i.model ?? NO_MOVE; return Math.hypot(m[12] - f.eye[0], m[13] - f.eye[1], m[14] - f.eye[2]); };
+    const glass = f.items.filter((i) => !i.glow && (i.alpha ?? 1) < 1).sort((a, b) => depthOf(b) - depthOf(a)), glows = f.items.filter((i) => i.glow);
+    if (glass.length + glows.length === 0) return;
+    this.main.use();
+    gl.enable(gl.BLEND);
+    gl.depthMask(false);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    glass.forEach(paint);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.uniform1f(p.at('uAdd'), 1);
+    glows.forEach(paint);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
   }
   private drawMesh(m: Mesh) {
     this.gl.bindVertexArray(m.vao);

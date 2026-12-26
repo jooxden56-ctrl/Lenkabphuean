@@ -7,10 +7,11 @@ import { gameArt } from '../ui/art.tsx';
 import { LudoGame } from '../games/Ludo.tsx';
 import { QuizGame } from '../games/Quiz.tsx';
 import { RacingGame } from '../games/Racing.tsx';
+import { XoGame } from '../games/Xo.tsx';
 
 export interface GameProps { players: RoomPlayer[]; meId: string }
 /** หน้าจอของแต่ละเกม เพิ่มเกมใหม่ให้ลงทะเบียนที่นี่ */
-const SCREENS: Partial<Record<string, (p: GameProps) => React.JSX.Element | null>> = { ludo: LudoGame, quiz: QuizGame, racing: RacingGame };
+const SCREENS: Partial<Record<string, (p: GameProps) => React.JSX.Element | null>> = { ludo: LudoGame, quiz: QuizGame, racing: RacingGame, xo: XoGame };
 
 const say = (text: string) => send('room:chat', { text });
 
@@ -152,7 +153,7 @@ function Lobby({ room, meId }: { room: RoomView; meId: string }) {
         <div className="room-top">
           {room.status === 'finished' && room.results
             ? <Results room={room} meId={meId} />
-            : <section className="panel room-game"><img src={gameArt(room.gameId).image} alt="" width="800" height="560" /><div><h2>{game.name}</h2><p>{game.tagline}</p><span className="pill pill-play">{game.minPlayers}–{game.maxPlayers} คน {game.mode === 'turn-based' ? 'ผลัดกันเล่น' : 'เล่นพร้อมกัน'}</span></div></section>}
+            : <section className="panel room-game"><img src={gameArt(room.gameId).image} alt="" width="800" height="560" /><div><h2>{game.name}</h2><p>{game.tagline}</p><span className="pill pill-play">{game.minPlayers === game.maxPlayers ? game.maxPlayers : `${game.minPlayers}–${game.maxPlayers}`} คน {game.mode === 'turn-based' ? 'ผลัดกันเล่น' : 'เล่นพร้อมกัน'}</span></div></section>}
           <section className="panel start-bar">
             <p>{hint}</p><strong>{room.players.length} / {room.maxPlayers} คน</strong>
             {host
