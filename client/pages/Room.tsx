@@ -7,11 +7,12 @@ import { gameArt } from '../ui/art.tsx';
 import { LudoGame } from '../games/Ludo.tsx';
 import { QuizGame } from '../games/Quiz.tsx';
 import { RacingGame } from '../games/Racing.tsx';
+import { HosGame } from '../games/Hos.tsx';
 import { XoGame } from '../games/Xo.tsx';
 
 export interface GameProps { players: RoomPlayer[]; meId: string }
 /** หน้าจอของแต่ละเกม เพิ่มเกมใหม่ให้ลงทะเบียนที่นี่ */
-const SCREENS: Partial<Record<string, (p: GameProps) => React.JSX.Element | null>> = { ludo: LudoGame, quiz: QuizGame, racing: RacingGame, xo: XoGame };
+const SCREENS: Partial<Record<string, (p: GameProps) => React.JSX.Element | null>> = { ludo: LudoGame, quiz: QuizGame, racing: RacingGame, xo: XoGame, hos: HosGame };
 
 const say = (text: string) => send('room:chat', { text });
 

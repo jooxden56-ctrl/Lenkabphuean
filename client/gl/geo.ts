@@ -38,8 +38,10 @@ export function lookAt(eye: Vec3, at: Vec3, up: Vec3 = [0, 1, 0]): Mat4 {
 export const rgb = (hex: string): Vec3 => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2) as Vec3;
 
 export const STRIDE = 11;
+/** ผิววัสดุที่คำนวณลวดลายใน shader */
+const FINISH = { wood: 1, marble: 2, metal: 3, jade: 4 };
 /** TINT = รับสีผู้เล่นตอนวาด, GLOW = เปล่งแสงเอง */
-export interface Paint { color: string; tint?: boolean; gloss?: number; glow?: boolean }
+export interface Paint { color: string; tint?: boolean; gloss?: number; glow?: boolean; finish?: keyof typeof FINISH }
 
 export class Geo {
   vertices: number[] = [];
@@ -57,7 +59,7 @@ export class Geo {
     const c0: Vec3 = [m[0], m[1], m[2]], c1: Vec3 = [m[4], m[5], m[6]], c2: Vec3 = [m[8], m[9], m[10]];
     const a = cross(c1, c2), b = cross(c2, c0), c = cross(c0, c1);
     const nn = normalize([a[0] * n[0] + b[0] * n[1] + c[0] * n[2], a[1] * n[0] + b[1] * n[1] + c[1] * n[2], a[2] * n[0] + b[2] * n[1] + c[2] * n[2]]);
-    this.vertices.push(at(0), at(1), at(2), ...nn, ...color, paint.tint ? 1 : 0, paint.glow ? 2 : paint.gloss ?? 0.35);
+    this.vertices.push(at(0), at(1), at(2), ...nn, ...color, paint.tint ? 1 : 0, paint.glow ? 2 : (paint.gloss ?? 0.35) + (paint.finish ? FINISH[paint.finish] * 10 : 0));
     return this.vertices.length / STRIDE - 1;
   }
 
@@ -71,6 +73,41 @@ export class Geo {
     return this;
   }
 
+  /** ผิวอิสระจากสมการ คำนวณทิศผิวให้เอง โดย inside คือจุดที่อยู่ด้านในของผิว ณ ตำแหน่งนั้น */
+  surface(nu: number, nv: number, paint: Paint, f: (u: number, v: number) => Vec3, inside: (u: number, v: number, p: Vec3) => Vec3 = (_u, _v, p) => [0, p[1], 0]) {
+    const e = 1e-3;
+    return this.grid(nu, nv, paint, (i, j) => {
+      const u = i / nu, v = j / nv, p = f(u, v), u0 = Math.max(0, u - e), u1 = Math.min(1, u + e), v0 = Math.max(0, v - e), v1 = Math.min(1, v + e);
+      const n = normalize(cross(sub(f(u1, v), f(u0, v)), sub(f(u, v1), f(u, v0))));
+      return { p, n: dot(n, sub(p, inside(u, v, p))) < 0 ? [-n[0], -n[1], -n[2]] : n };
+    });
+  }
+  /** ท่อตามเส้นทาง รัศมีเปลี่ยนได้ตลอดเส้น */
+  tube(path: (t: number) => Vec3, radius: (t: number) => number, paint: Paint, along = 40, around = 10) {
+    const frame = (t: number) => {
+      const a = path(Math.max(0, t - 0.004)), b = path(Math.min(1, t + 0.004)), d = normalize(sub(b, a));
+      const s = normalize(cross(Math.abs(d[1]) > 0.96 ? [1, 0, 0] : [0, 1, 0], d));
+      return { c: path(t), s, u: cross(d, s) };
+    };
+    return this.surface(around, along, paint, (u, v) => {
+      const { c, s, u: up } = frame(v), a = u * Math.PI * 2, r = radius(v);
+      return [0, 1, 2].map((k) => c[k] + (s[k] * Math.cos(a) + up[k] * Math.sin(a)) * r) as Vec3;
+    }, (_u, v) => path(v));
+  }
+  /** แผ่นหนาตามเส้นรอบรูปในระนาบ xy จุดแรกต้องมองเห็นทุกจุด */
+  prism(points: [number, number][], depth: number, paint: Paint) {
+    const color = rgb(paint.color), area = points.reduce((s, [x, y], i) => { const [a, b] = points[(i + 1) % points.length]; return s + x * b - a * y; }, 0) > 0 ? 1 : -1;
+    for (const z of [depth / 2, -depth / 2]) {
+      const b = points.map(([x, y]) => this.vertex([x, y, z], [0, 0, Math.sign(z)], color, paint));
+      for (let i = 1; i < b.length - 1; i++) this.indices.push(b[0], b[i], b[i + 1]);
+    }
+    points.forEach(([x, y], i) => {
+      const [a, b] = points[(i + 1) % points.length], n = normalize([(b - y) * area, (x - a) * area, 0]);
+      const q = [this.vertex([x, y, depth / 2], n, color, paint), this.vertex([x, y, -depth / 2], n, color, paint), this.vertex([a, b, depth / 2], n, color, paint), this.vertex([a, b, -depth / 2], n, color, paint)];
+      this.indices.push(q[0], q[1], q[2], q[2], q[1], q[3]);
+    });
+    return this;
+  }
   /** หมุนเส้นรอบแกน y โดย profile คือ [รัศมี, ความสูง] จากล่างขึ้นบน */
   lathe(profile: [number, number][], paint: Paint, segments = 20) {
     const normals = profile.map((_, i) => {

@@ -1,4 +1,4 @@
-import { SCENIC_SKY } from './skies.ts';
+import { scenicSky } from './skies.ts';
 import { Geo, STRIDE, identity, lookAt, multiply, normalize, ortho, rgb, type Mat4, type Vec3 } from './geo.ts';
 
 const SHADOW_SIZE = 2048;
@@ -6,25 +6,33 @@ const SHADOW_SIZE = 2048;
 const VS = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNormal; layout(location=2) in vec3 aColor; layout(location=3) in vec2 aMat;
 uniform mat4 uView, uModel, uLight; uniform vec3 uTint;
-out vec3 vPos, vNormal, vColor; out vec4 vShadow; out float vGloss;
-void main(){ vec4 p=uModel*vec4(aPos,1.); vPos=p.xyz; vNormal=mat3(uModel)*aNormal; vColor=mix(aColor,uTint*aColor,aMat.x); vGloss=aMat.y; vShadow=uLight*p; gl_Position=uView*p; }`;
+out vec3 vPos, vNormal, vColor, vLocal; out vec4 vShadow; out float vGloss;
+void main(){ vec4 p=uModel*vec4(aPos,1.); vPos=p.xyz; vLocal=aPos; vNormal=mat3(uModel)*aNormal; vColor=mix(aColor,uTint*aColor,aMat.x); vGloss=aMat.y; vShadow=uLight*p; gl_Position=uView*p; }`;
 const FS = `#version 300 es
 precision highp float; precision highp sampler2DShadow;
-in vec3 vPos, vNormal, vColor; in vec4 vShadow; in float vGloss;
+in vec3 vPos, vNormal, vColor, vLocal; in vec4 vShadow; in float vGloss;
 uniform vec3 uEye, uSun, uFog, uSkyLight, uGroundLight; uniform vec2 uFogRange; uniform float uAlpha, uAdd; uniform sampler2DShadow uShadow;
 out vec4 o;
+float h3(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z); }
+float n3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); vec2 e=vec2(0,1);
+  return mix(mix(mix(h3(i),h3(i+e.yxx),f.x),mix(h3(i+e.xyx),h3(i+e.yyx),f.x),f.y),mix(mix(h3(i+e.xxy),h3(i+e.yxy),f.x),mix(h3(i+e.xyy),h3(i+e.yyy),f.x),f.y),f.z); }
 void main(){
   vec3 n=normalize(vNormal), v=normalize(uEye-vPos), h=normalize(uSun+v);
   float nl=dot(n,uSun);
   vec3 s=vShadow.xyz*.5+.5; float lit=1.;
   if(s.x>0.&&s.x<1.&&s.y>0.&&s.y<1.&&s.z<1.){ lit=0.; float b=.0012+.002*(1.-clamp(nl,0.,1.)); for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) lit+=texture(uShadow,vec3(s.xy+vec2(x,y)/${SHADOW_SIZE}.,s.z-b)); lit/=9.;
     float edge=max(abs(vShadow.x),abs(vShadow.y)); lit=mix(lit,1.,smoothstep(.85,1.,edge)); }
-  float d=max(nl,0.)*lit; float gloss=min(vGloss,1.);
+  float d=max(nl,0.)*lit; float fin=floor(vGloss*.1+.001), raw=vGloss-fin*10., gloss=min(raw,1.);
   vec3 light=vec3(1.12,1.04,.9)*d+mix(uGroundLight,uSkyLight,n.y*.5+.5)*.62;
-  vec3 c=pow(vColor,vec3(1.08))*light;
+  vec3 base=pow(vColor,vec3(1.08));
+  if(fin==1.){ vec3 q=vLocal+20.; float w=n3(q*vec3(.5,2.4,2.4))*3.; float ring=sin((q.z*1.7+q.y*1.3+w)*6.5)*.5+.5; base*=mix(.66,1.12,ring)*(.84+.32*n3(q*vec3(3.,34.,34.))); }
+  if(fin==2.){ vec3 q=vLocal+30.; float w=n3(q*1.3)*2.6+n3(q*3.1)*1.1; float vein=1.-abs(sin((q.x*.8+q.z*1.1+w)*2.1)); base=mix(base*(.93+.12*n3(q*2.)),base*.52,pow(vein,9.)*.75); }
+  vec3 c=base*light;
+  if(fin==3.){ vec3 r=reflect(-v,n); float e=smoothstep(-.35,.55,r.y); vec3 env=mix(uGroundLight*.5,uSkyLight*1.15,e)+vec3(1.,.92,.78)*pow(max(0.,1.-abs(r.y-.16)*3.4),2.)*.9+vec3(1.)*smoothstep(.72,.98,dot(r,uSun))*lit*1.1; c=base*(light*.42+env*.95)+vec3(.015); }
+  if(fin==4.) c=base*(light*.72+vec3(.3)+uSkyLight*.25*(1.-abs(dot(n,v))))+base*base*pow(clamp(dot(-v,uSun)*.5+.5,0.,1.),2.)*.35;
   float nh=max(dot(n,h),0.); c+=vec3(1.,.97,.9)*(pow(nh,70.)*1.5+pow(nh,14.)*.14)*gloss*lit*step(0.,nl);
   c+=uSkyLight*pow(1.-max(dot(n,v),0.),3.)*(.08+gloss*.26);
-  if(vGloss>1.5) c=vColor*1.35;
+  if(fin<.5&&raw>1.5) c=vColor*1.35;
   if(uAdd>.5){ o=vec4(pow(clamp(vColor*uAlpha,0.,1.),vec3(1./1.6)),1.); return; }
   float a=uAlpha<1.?mix(uAlpha,1.,pow(1.-abs(dot(n,v)),3.)*.55):1.;
   c=mix(c,uFog,smoothstep(uFogRange.x,uFogRange.y,distance(uEye,vPos)));
@@ -54,7 +62,7 @@ export interface Frame {
   /** วินาที ใช้กับท้องฟ้าที่เคลื่อนไหว */
   time?: number;
 }
-export interface Look { top: string; horizon: string; skyLight: string; groundLight: string; fog: [number, number]; sun: Vec3; /** ฉากพิเศษแทนท้องฟ้าธรรมดา */ scenic?: 1 | 2 | 3 | 4 }
+export interface Look { top: string; horizon: string; skyLight: string; groundLight: string; fog: [number, number]; sun: Vec3; /** ฉากพิเศษแทนท้องฟ้าธรรมดา */ scenic?: number }
 
 const WHITE: Vec3 = [1, 1, 1];
 const NO_MOVE = identity();
@@ -81,7 +89,7 @@ export class Renderer {
     this.gl = gl;
     this.main = new Program(gl, VS, FS);
     this.depth = new Program(gl, DEPTH_VS, DEPTH_FS);
-    this.sky = options.sky ? new Program(gl, SKY_VS, look.scenic ? SCENIC_SKY : SKY_FS) : null;
+    this.sky = options.sky ? new Program(gl, SKY_VS, look.scenic ? scenicSky(look.scenic) : SKY_FS) : null;
     this.look = { top: rgb(look.top), horizon: rgb(look.horizon), skyLight: rgb(look.skyLight), groundLight: rgb(look.groundLight), fog: look.fog, sun: normalize(look.sun), scenic: look.scenic ?? 0 };
     this.empty = gl.createVertexArray()!;
     this.shadowTexture = gl.createTexture()!;
@@ -174,7 +182,6 @@ export class Renderer {
       gl.depthFunc(gl.LEQUAL);
       this.sky.use().vec('uF', [-view[2], -view[6], -view[10]]).vec('uR', [view[0] * tx, view[4] * tx, view[8] * tx]).vec('uU', [view[1] * ty, view[5] * ty, view[9] * ty]).vec('uTop', this.look.top).vec('uEye', f.eye).vec('uLow', this.look.horizon);
       gl.uniform1f(this.sky.at('uTime'), f.time ?? 0);
-      gl.uniform1i(this.sky.at('uKind'), this.look.scenic);
       gl.bindVertexArray(this.empty);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.depthFunc(gl.LESS);

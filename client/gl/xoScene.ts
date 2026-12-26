@@ -1,5 +1,6 @@
 import { cellPosition, layersOf, nextToVanish, type XoMode, type XoTheme, type XoView } from '../../shared/xo.ts';
 import { Geo, chain, cross, normalize, perspective, rgb, rotate, scale, sub, translate, type Mat4, type Paint, type Vec3 } from './geo.ts';
+import { around, bounce, clamp, easeOut, glow, paint, rock, seeded } from './sculpt.ts';
 import { Renderer, type Item, type Look, type Mesh } from './renderer.ts';
 
 const CELL = 1.5;
@@ -20,9 +21,6 @@ const THEMES: Record<XoTheme, Theme> = {
   loy: { line: '#FFD36B', plate: '#5B4AA8', spark: ['#FFC94D', '#FF8FB1', '#FFFFFF'], dust: '#FFC766', drift: 0.3, look: { ...base, scenic: 4, top: '#000000', horizon: '#1B1445', skyLight: '#A9A0F0', groundLight: '#C98A5A', sun: [0.35, 0.8, -0.35] } },
 };
 
-const paint = (color: string, gloss = 0.6): Paint => ({ color, gloss });
-const glow = (color: string): Paint => ({ color, glow: true });
-const around = (n: number, f: (a: number, i: number) => void) => { for (let i = 0; i < n; i++) f((i / n) * Math.PI * 2, i); };
 /** ท่อนยาวตามแกน x ผ่านจุดกลาง */
 const bar = (g: Geo, profile: [number, number][], p: Paint, seg = 12) => g.at(rotate('z', -Math.PI / 2)).lathe(profile, p, seg).end();
 const crossed = (g: Geo, one: (g: Geo) => void) => { for (const s of [1, -1]) { g.at(rotate('y', (s * Math.PI) / 4)); one(g); g.end(); } return g; };
@@ -86,12 +84,6 @@ const PIECES: Record<XoTheme, [() => Geo, () => Geo]> = {
 };
 
 // ── ฉาก ──────────────────────────────────────────────────────────────
-function seeded(seed: number) { return () => (seed = (seed * 48271) % 2147483647) / 2147483647; }
-
-function rock(g: Geo, r: number, color: string, seed: number) {
-  const rnd = seeded(seed + 3);
-  for (let i = 0; i < 5; i++) g.at(translate((rnd() - 0.5) * r, (rnd() - 0.5) * r * 0.7, (rnd() - 0.5) * r), rotate('y', rnd() * 6), rotate('x', rnd() * 6)).box(r * (0.9 + rnd() * 0.5), r * (0.8 + rnd() * 0.4), r * (0.9 + rnd() * 0.4), paint(color, 0.15), r * 0.28, 1).end();
-}
 const STAGE: Record<XoTheme, (g: Geo, y: number) => void> = {
   // แท่นยานอวกาศลอยบนอุกกาบาต
   space(g, y) {
@@ -195,10 +187,6 @@ function fish(body: string, fin: string) {
     .at(translate(0, 0.3, 0), rotate('z', 0.5), scale(1, 1, 0.16)).cone(0.18, 0.24, paint(fin, 0.6), 8).end()
     .at(translate(0.26, 0.07, 0.13)).sphere(0.05, paint('#101020', 1), 7).end().at(translate(0.26, 0.07, -0.13)).sphere(0.05, paint('#101020', 1), 7).end();
 }
-
-const easeOut = (t: number) => 1 - (1 - t) ** 3;
-function bounce(t: number) { if (t < 0.55) return 1 - (t / 0.55) ** 2; const k = (t - 0.55) / 0.45; return Math.sin(k * Math.PI) * 0.13 * (1 - k * 0.5); }
-const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 
 interface Piece { owner: 0 | 1; born: number; gone: number }
 interface Particle { p: Vec3; v: Vec3; color: Vec3; life: number; max: number; size: number; fall: number }

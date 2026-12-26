@@ -273,8 +273,8 @@ label small { font-weight: 400; color: var(--soft); }
 .pad-nitro em { position: absolute; right: -4px; top: -4px; min-width: 30px; height: 30px; border-radius: 15px; background: var(--sun); color: #3A2400; font: 700 1rem/30px var(--body); }
 
 /* XO 3D: แผงกระจกลอยเหนือฉาก */
-.playing-xo .stage { position: fixed; inset: 0; padding: 0; }
-.playing-xo .stage-title { position: fixed; }
+.playing-xo .stage, .playing-hos .stage { position: fixed; inset: 0; padding: 0; }
+.playing-xo .stage-title, .playing-hos .stage-title { position: fixed; }
 .xo { position: absolute; inset: 0; overflow: hidden; user-select: none; -webkit-user-select: none; background: #0B0820; --glass: #1412308C; --edge: #ffffff3d; }
 .xo-touch { position: absolute; inset: 0; touch-action: none; cursor: grab; }
 .xo-touch:active { cursor: grabbing; }
@@ -319,6 +319,12 @@ label small { font-weight: 400; color: var(--soft); }
   .xo-banner.low { inset: auto 0 calc(170px + env(safe-area-inset-bottom)); }
 }
 @media (max-height: 520px) and (orientation: landscape) { .xo-score { transform: none; left: 12px; top: 54px; flex-direction: column; border-radius: 26px; } .xo-side:nth-child(2) { flex-direction: row; text-align: left; padding: 4px 16px 4px 4px; } .xo-side:nth-child(2) .xo-pips { flex-direction: row; } .xo-side:nth-child(2) b { margin: 0; } .xo-dock { bottom: 8px; } .xo-banner { inset-block-start: 16%; } .xo-banner.low { inset: auto 0 84px; } .xo-layers button { min-height: 44px; } }
+
+.hos .xo-pips { font-size: .9rem; white-space: nowrap; }
+.xo-pips i.hos-ink { flex: none; width: 16px; height: 16px; border: 2px solid #fff; box-shadow: 0 1px 4px #0008; }
+.hos .must { color: #FFB38A; }
+.hos-offer { position: absolute; left: 50%; bottom: calc(108px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; background: #14124AF2; border: 1px solid #ffffff59; border-radius: 28px; padding: 12px 18px; width: max-content; max-width: calc(100vw - 24px); box-shadow: 0 10px 30px #0008; animation: xo-in .4s; }
+.hos-offer p { font: 600 1.1rem var(--display); width: 100%; text-align: center; }
 
 /* เพื่อน */
 .friends { display: grid; gap: 14px; }

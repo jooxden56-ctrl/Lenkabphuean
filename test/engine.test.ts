@@ -5,6 +5,8 @@ import { quiz } from '../server/games/quiz.ts';
 import { racing } from '../server/games/racing.ts';
 import { xo } from '../server/games/xo.ts';
 import { linesFor } from '../shared/xo.ts';
+import { hos } from '../server/games/hos.ts';
+import { applyMove, legalMoves, startBoard, type HosCell } from '../shared/hos.ts';
 import { ratingChanges } from '../server/realtime/results.ts';
 import type { EngineContext, GameModule } from '../server/games/module.ts';
 import { boardGeometry, goalStep, isSafeCell, ringCell, ringEnd, ringSize } from '../shared/ludo.ts';
@@ -261,6 +263,89 @@ test('XO: เล่นอัตโนมัติจนจบได้ทุก�
   put(s, 0, 3, 1, 4);
   xo.advance(s, at(s.deadline));
   assert.equal(s.winner, 0);
+});
+
+/** วาดกระดานจากพิกัด [แถว, หลัก, ตัว] */
+const hosBoard = (...pieces: [number, number, HosCell][]) => { const b: HosCell[] = Array(64).fill(0); for (const [r, c, p] of pieces) b[r * 8 + c] = p; return b; };
+const sq = (r: number, c: number) => r * 8 + c;
+const newHos = (board?: HosCell[]) => { const s = hos.create(['a', 'b'], { theme: 'royal', seconds: 45 }, undefined, at(0, () => 1)); if (board) s.board = board; return s; };
+const go = (s: any, from: number, to: number) => hos.action(s, s.players[s.turn].id, { type: 'move', from, to }, at(1));
+
+test('หมากฮอส: ตั้งกระดานฝ่ายละ 8 ตัว และตาแรกเดินได้ 7 แบบ', () => {
+  const b = startBoard();
+  assert.equal(b.filter((c) => c === 1).length, 8);
+  assert.equal(b.filter((c) => c === 2).length, 8);
+  assert.equal(b[sq(7, 0)], 1, 'มุมซ้ายล่างเป็นช่องดำ');
+  assert.equal(legalMoves(b, 0).length, 7);
+  assert.equal(legalMoves(b, 1).length, 7);
+});
+
+test('หมากฮอส: เบี้ยเดินและกินไปข้างหน้าเท่านั้น และบังคับกิน', () => {
+  const back = hosBoard([4, 3, 1], [5, 4, 2]);
+  assert.ok(legalMoves(back, 0).every((m) => m.captured === null && m.to >> 3 === 3));
+  const s = newHos(hosBoard([5, 2, 1], [4, 3, 2], [6, 7, 1], [0, 1, 2]));
+  code(() => go(s, sq(6, 7), sq(5, 6)));
+  code(() => hos.action(s, 'b', { type: 'move', from: sq(0, 1), to: sq(1, 0) }, at(1)));
+  go(s, sq(5, 2), sq(3, 4));
+  assert.deepEqual([s.board[sq(4, 3)], s.players[0].taken, s.turn], [0, 1, 1]);
+});
+
+test('หมากฮอส: กินต่อเนื่องต้องใช้ตัวเดิมจนสุด', () => {
+  const s = newHos(hosBoard([7, 0, 1], [6, 1, 2], [4, 3, 2], [7, 4, 1], [6, 5, 2], [0, 1, 2]));
+  go(s, sq(7, 0), sq(5, 2));
+  assert.deepEqual([s.turn, s.chain], [0, sq(5, 2)]);
+  code(() => go(s, sq(7, 4), sq(5, 6)));
+  go(s, sq(5, 2), sq(3, 4));
+  assert.deepEqual([s.turn, s.chain, s.players[0].taken], [1, null, 2]);
+});
+
+test('หมากฮอส: ฮอสเดินไกล กินไกล แต่ต้องหยุดหลังตัวที่กินทันที และกระโดดสองตัวติดกันไม่ได้', () => {
+  assert.equal(legalMoves(hosBoard([7, 0, 3]), 0).length, 7);
+  const far = legalMoves(hosBoard([7, 0, 3], [3, 4, 2]), 0);
+  assert.deepEqual(far, [{ from: sq(7, 0), to: sq(2, 5), captured: sq(3, 4) }]);
+  assert.ok(legalMoves(hosBoard([7, 0, 3], [3, 4, 2], [2, 5, 2]), 0).every((m) => m.captured === null));
+  assert.ok(legalMoves(hosBoard([7, 0, 3], [4, 3, 1], [3, 4, 2]), 0).every((m) => m.from !== sq(7, 0)));
+});
+
+test('หมากฮอส: ถึงแถวสุดท้ายได้เป็นฮอสและจบตาทันที', () => {
+  const b = hosBoard([2, 1, 1], [1, 2, 2], [1, 4, 2]);
+  const r = applyMove(b, { from: sq(2, 1), to: sq(0, 3), captured: sq(1, 2) });
+  assert.deepEqual([r.promoted, r.chain, r.board[sq(0, 3)]], [true, null, 3]);
+});
+
+test('หมากฮอส: ชนะเมื่อกินหมดหรืออีกฝ่ายเดินไม่ได้', () => {
+  const s = newHos(hosBoard([5, 2, 1], [4, 3, 2]));
+  go(s, sq(5, 2), sq(3, 4));
+  assert.deepEqual([s.phase, s.winner, s.reason], ['over', 0, 'taken']);
+  hos.advance(s, at(s.deadline));
+  assert.deepEqual(hos.standings(s).map((r) => [r.playerId, r.placement]), [['a', 1], ['b', 2]]);
+  const stuck = newHos(hosBoard([6, 1, 1], [7, 2, 1], [5, 0, 2], [6, 7, 1]));
+  go(stuck, sq(6, 7), sq(5, 6));
+  assert.deepEqual([stuck.winner, stuck.reason], [0, 'stuck']);
+});
+
+test('หมากฮอส: เสมอจากการตกลง ตำแหน่งซ้ำ และเดินวน', () => {
+  const s = newHos();
+  hos.action(s, 'a', { type: 'draw' }, at(1));
+  code(() => hos.action(s, 'a', { type: 'draw' }, at(1)));
+  hos.action(s, 'b', { type: 'decline' }, at(1));
+  code(() => hos.action(s, 'a', { type: 'draw' }, at(1)));
+  hos.action(s, 'b', { type: 'draw' }, at(1));
+  hos.action(s, 'a', { type: 'draw' }, at(1));
+  assert.deepEqual([s.phase, s.winner, s.reason], ['over', null, 'agreed']);
+  assert.deepEqual(hos.standings(s).map((r) => r.placement), [1, 1]);
+  const loop = newHos(hosBoard([7, 0, 3], [0, 1, 4]));
+  for (let i = 0; i < 20 && loop.phase === 'play'; i++) { go(loop, i % 2 ? sq(6, 1) : sq(7, 0), i % 2 ? sq(7, 0) : sq(6, 1)); if (loop.phase === 'play') go(loop, i % 2 ? sq(1, 0) : sq(0, 1), i % 2 ? sq(0, 1) : sq(1, 0)); }
+  assert.equal(loop.reason, 'repeat');
+});
+
+test('หมากฮอส: เล่นอัตโนมัติจนจบ และจำนวนตัวที่กินตรงกับที่หายไป', () => {
+  for (let i = 0; i < 40; i++) {
+    const s = hos.create(['a', 'b'], { theme: 'random', seconds: 20 }, undefined, at(0));
+    playOut(hos, s);
+    assert.equal(s.board.filter(Boolean).length + s.players[0].taken + s.players[1].taken, 16);
+    assert.ok(s.reason);
+  }
 });
 
 test('ทุกเกม: ผู้เล่นที่ออกกลางเกมได้อันดับท้าย', () => {

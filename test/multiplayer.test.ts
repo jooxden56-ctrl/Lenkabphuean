@@ -13,6 +13,7 @@ import type { Ack, Friend, GameUpdate, LeaderboardRow, MatchSummary, PublicUser,
 import type { LudoView } from '../shared/ludo.ts';
 import type { QuizView } from '../shared/quiz.ts';
 import type { XoView } from '../shared/xo.ts';
+import { legalMoves, type HosView } from '../shared/hos.ts';
 import { trackById, type RacingView } from '../shared/racing.ts';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -278,11 +279,28 @@ test('XO 3D 2 คน: เล่นคิวบ์จนจบ ทุกจอเ
   const who = (i: number) => [a, b].find((p) => p.user.id === view().players[i].id)!;
   await who(1).fails('game:action', { action: { type: 'place', cell: 0 } }, /ยังไม่ถึงตา/);
   for (const [i, cell] of [[0, 0], [1, 1], [0, 13], [1, 2], [0, 26]]) await who(i).send('game:action', { action: { type: 'place', cell } });
-  await until('ชนะ', () => view().phase === 'roundEnd');
+  await until('ชนะ', () => [a, b].every((p) => (p.game!.view as XoView).phase === 'roundEnd'));
   assert.deepEqual(a.game!.view, b.game!.view);
   const r = await results(a, 10_000);
   assert.equal(r[0].playerId, view().players[0].id);
   await leaveAll([a, b]);
+});
+
+test('หมากฮอส 2 คน: เล่นผ่านเซิร์ฟเวอร์จนจบ ทุกจอเห็นตรงกันทุกตา', { timeout: 90_000 }, async () => {
+  const ps = await makePlayers(2);
+  await startMatch(ps, 'hos', { theme: 'cafe', seconds: 90 });
+  const view = () => ps[0].game!.view as HosView;
+  for (let i = 0; i < 400 && view().phase === 'play'; i++) {
+    const v = view(), moves = legalMoves(v.board, v.turn, v.chain), move = moves[(i * 7) % moves.length], seq = v.last?.seq ?? 0;
+    await ps.find((p) => p.user.id === v.players[v.turn].id)!.send('game:action', { action: { type: 'move', from: move.from, to: move.to } });
+    await until('ทุกจอได้รับตาเดิน', () => ps.every((p) => ((p.game!.view as HosView).last?.seq ?? 0) > seq));
+    assert.deepEqual(ps[0].game!.view, ps[1].game!.view);
+  }
+  assert.equal(view().phase, 'over');
+  const r = await results(ps[0], 12_000);
+  assert.equal(r[0].placement, 1);
+  assert.equal(r[1].placement, view().winner === null ? 1 : 2);
+  await leaveAll(ps);
 });
 
 test('Quiz 8 คน: ตอบพร้อมกัน เฉลยไม่หลุดก่อนเวลา และจัดอันดับ', { timeout: 120_000 }, async () => {
