@@ -3,14 +3,16 @@ import type { Server } from 'socket.io';
 import type { Db } from '../db.ts';
 import type { Cache } from '../redis.ts';
 import { UserError } from '../errors.ts';
+import type { RewardNews } from '../../shared/rewards.ts';
 import { cleanOptions, getGame } from '../games/registry.ts';
 import type { EngineContext, GameModule, Presence } from '../games/module.ts';
 import {
-  MAX_PLAYERS,
+  BOT_LEVELS, MAX_PLAYERS,
+  type BotLevel,
   type ChatMessage, type GameOptions, type GameUpdate, type LobbyRoom, type MatchResult,
   type PublicUser, type RoomPlayer, type RoomStatus, type RoomView, type Standing,
 } from '../../shared/types.ts';
-import { saveMatch } from './results.ts';
+import { saveBotMatch, saveMatch } from './results.ts';
 
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const ROOM_TTL_SECONDS = 6 * 60 * 60;
@@ -32,17 +34,19 @@ interface RoomData {
   resultPlayers: RoomPlayer[];
   resultsUnsaved: boolean;
   match: { id: string; startedAt: number; state: unknown } | null;
+  bot: BotLevel | null;
 }
 
 interface Room extends RoomData {
   timer?: NodeJS.Timeout;
   loop?: NodeJS.Timeout;
+  botTimer?: NodeJS.Timeout;
   saveTimer?: NodeJS.Timeout;
   starting?: boolean;
   graceTimers: Map<string, NodeJS.Timeout>;
 }
 
-export interface RoomTimings { lobbyGraceMs: number; gameGraceMs: number }
+export interface RoomTimings { lobbyGraceMs: number; gameGraceMs: number; botThinkMs?: number }
 
 const context = (): EngineContext => ({ now: Date.now(), random: (max) => randomInt(max) });
 
@@ -68,8 +72,8 @@ export class RoomManager {
   // ── ข้อมูลสำหรับแสดงผล ────────────────────────────────────────────
 
   private view(room: Room): RoomView {
-    const { code, gameId, hostId, isPublic, maxPlayers, status, options, players, chat, results, resultPlayers, resultsUnsaved } = room;
-    return { code, gameId, hostId, isPublic, maxPlayers, status, options, players, chat, results, resultPlayers, resultsUnsaved };
+    const { code, gameId, hostId, isPublic, maxPlayers, status, options, players, chat, results, resultPlayers, resultsUnsaved, bot } = room;
+    return { bot, code, gameId, hostId, isPublic, maxPlayers, status, options, players, chat, results, resultPlayers, resultsUnsaved };
   }
 
   publicRooms(): LobbyRoom[] {
@@ -112,7 +116,7 @@ export class RoomManager {
     const room: Room = {
       code, gameId: game.meta.id, hostId: user.id, isPublic: input.isPublic === true,
       maxPlayers: this.cleanMax(game, input.maxPlayers), status: 'lobby',
-      options: cleanOptions(game, input.options), players: [], chat: [], results: null, resultPlayers: [], resultsUnsaved: false,
+      options: cleanOptions(game, input.options), players: [], chat: [], results: null, resultPlayers: [], resultsUnsaved: false, bot: null,
       match: null, graceTimers: new Map(),
     };
     this.rooms.set(code, room);
@@ -120,7 +124,30 @@ export class RoomManager {
     return this.view(room);
   }
 
-  join(user: PublicUser, code: unknown): RoomView {
+  /** เปิดห้องส่วนตัวกับบอทแล้วเริ่มทันที */
+  async createWithBot(user: PublicUser, input: { gameId?: unknown; level?: unknown; options?: unknown }): Promise<RoomView> {
+    const game = getGame(input.gameId), level = game.meta.bots === 'luck' ? BOT_LEVELS[0] : BOT_LEVELS.find((b) => b.value === input.level);
+    if (!game.bot || !level) throw new UserError('เกมนี้ยังไม่มีบอท');
+    const { code } = this.create(user, { gameId: input.gameId, options: input.options, maxPlayers: 2 }), room = this.rooms.get(code)!;
+    this.addBot(room, level.value);
+    await this.start(user.id);
+    return this.view(room);
+  }
+
+  private addBot(room: Room, level: BotLevel) {
+    room.bot = level;
+    const color = room.players[0].color === 1 ? 5 : 1, name = BOT_LEVELS.find((b) => b.value === level)!.name;
+    room.players = room.players.filter((p) => !p.user.bot);
+    room.players.push({ user: { id: 'bot', username: 'bot', displayName: name, avatar: { face: 5, color }, xp: 0, look: {}, bot: level }, color, ready: true, connected: true, left: false });
+  }
+
+  /** ข้อความล่าสุดของอีกฝ่ายในห้องที่อยู่ด้วยกัน ใช้ประกอบการรายงาน */
+  linesOf(viewerId: string, targetId: string): string[] {
+    const room = this.rooms.get(this.roomOf.get(viewerId) ?? '');
+    return room ? room.chat.filter((c) => c.userId === targetId).slice(-20).map((c) => c.text) : [];
+  }
+
+  join(user: PublicUser, code: unknown, avoid: Set<string> = new Set()): RoomView {
     const room = this.rooms.get(String(code ?? '').trim().toUpperCase());
     if (!room) throw new UserError('ไม่พบห้องนี้ ตรวจรหัสอีกครั้ง หรือห้องอาจปิดไปแล้ว', 404);
     if (this.roomOf.get(user.id) === room.code) {
@@ -130,15 +157,16 @@ export class RoomManager {
     this.assertFree(user.id);
     if (room.status === 'playing' || room.starting) throw new UserError('ห้องนี้เริ่มเกมไปแล้ว รอรอบถัดไป');
     if (room.players.length >= room.maxPlayers) throw new UserError('ห้องเต็มแล้ว');
+    if (room.players.some((p) => avoid.has(p.user.id))) throw new UserError('เข้าห้องนี้ไม่ได้');
     this.addPlayer(room, user);
     return this.view(room);
   }
 
-  quickPlay(user: PublicUser, gameId: unknown): RoomView {
+  quickPlay(user: PublicUser, gameId: unknown, avoid: Set<string> = new Set()): RoomView {
     const game = getGame(gameId);
     this.assertFree(user.id);
     const open = [...this.rooms.values()]
-      .filter((r) => r.isPublic && r.gameId === game.meta.id && this.isOpen(r))
+      .filter((r) => r.isPublic && r.gameId === game.meta.id && this.isOpen(r) && !r.players.some((p) => avoid.has(p.user.id)))
       .sort((a, b) => b.players.length - a.players.length)[0];
     return open ? this.join(user, open.code) : this.create(user, { gameId, isPublic: true });
   }
@@ -182,6 +210,7 @@ export class RoomManager {
     clearTimeout(room.graceTimers.get(userId));
     room.graceTimers.delete(userId);
     this.roomOf.delete(userId);
+    if (player.user.bot) room.bot = null;
     this.io.in(`user:${userId}`).socketsLeave(`room:${room.code}`);
     this.io.to(`user:${userId}`).emit('room:state', null);
     this.system(room, `${player.user.displayName} ${reason}`);
@@ -193,7 +222,7 @@ export class RoomManager {
     } else {
       room.players = room.players.filter((p) => p !== player);
     }
-    const remaining = room.players.filter((p) => !p.left);
+    const remaining = room.players.filter((p) => !p.left && !p.user.bot);
     if (!remaining.length) {
       // ห้องที่กำลังบันทึกผลอยู่จะบันทึกต่อจนเสร็จ
       this.close(room);
@@ -269,11 +298,14 @@ export class RoomManager {
     this.changed(room);
   }
 
-  configure(hostId: string, input: { gameId?: unknown; isPublic?: unknown; maxPlayers?: unknown; options?: unknown }) {
+  configure(hostId: string, input: { bot?: unknown; gameId?: unknown; isPublic?: unknown; maxPlayers?: unknown; options?: unknown }) {
     const room = this.hosted(hostId);
     const game = getGame(input.gameId ?? room.gameId);
     const changedGame = game.meta.id !== room.gameId;
     if (game.meta.maxPlayers < room.players.length) throw new UserError(`${game.meta.name} เล่นได้ไม่เกิน ${game.meta.maxPlayers} คน แต่ในห้องมี ${room.players.length} คน`);
+    if (room.bot && !game.bot) throw new UserError('เกมนี้ยังไม่มีบอท นำบอทออกจากห้องก่อน');
+    const level = BOT_LEVELS.find((b) => b.value === input.bot);
+    if (room.bot && level && game.meta.bots === 'skill') this.addBot(room, level.value);
     const max = this.cleanMax(game, input.maxPlayers ?? (changedGame ? undefined : room.maxPlayers));
     if (max < room.players.length) throw new UserError('ในห้องมีผู้เล่นมากกว่าจำนวนที่ตั้ง');
     room.options = cleanOptions(game, input.options ?? (changedGame ? {} : room.options));
@@ -295,6 +327,7 @@ export class RoomManager {
     const room = this.roomFor(user.id);
     const clean = String(text ?? '').trim().slice(0, 300);
     if (!clean) throw new UserError('พิมพ์ข้อความก่อนส่ง');
+    if (room.status === 'playing' && room.match) getGame(room.gameId).checkChat?.(room.match.state, user.id, clean);
     this.pushChat(room, { id: randomUUID(), userId: user.id, name: user.displayName, text: clean, at: Date.now() });
   }
 
@@ -314,7 +347,7 @@ export class RoomManager {
     const room = this.hosted(hostId);
     const game = getGame(room.gameId);
     if (room.players.length < game.meta.minPlayers) throw new UserError(`ต้องมีผู้เล่นอย่างน้อย ${game.meta.minPlayers} คน`);
-    const waiting = room.players.filter((p) => p.user.id !== hostId && !p.ready);
+    const waiting = room.players.filter((p) => p.user.id !== hostId && !p.ready && !p.user.bot);
     if (waiting.length) throw new UserError(`รอ ${waiting.map((p) => p.user.displayName).join(', ')} กดพร้อม`);
 
     room.starting = true;
@@ -341,13 +374,32 @@ export class RoomManager {
     this.changed(room);
     this.runEngine(room);
     this.sendGame(room);
+    this.scheduleBot(room);
+  }
+
+  /** บอทคิดหลังเว้นจังหวะเหมือนคน และให้ภาพเคลื่อนไหวของตาก่อนเล่นจบ */
+  private scheduleBot(room: Room) {
+    clearTimeout(room.botTimer);
+    const game = getGame(room.gameId), match = room.match;
+    if (!room.bot || !game.bot || room.status !== 'playing' || !match) return;
+    room.botTimer = setTimeout(() => {
+      if (room.match !== match || room.status !== 'playing' || !room.bot) return;
+      const action = game.bot!(match.state, 'bot', room.bot, context());
+      if (action == null) return;
+      game.action(match.state, 'bot', action, context());
+      this.afterChange(room);
+    }, this.timings.botThinkMs ?? 900 + randomInt(700));
   }
 
   action(userId: string, action: unknown) {
     const room = this.roomFor(userId);
     if (room.status !== 'playing' || !room.match) throw new UserError('ยังไม่ได้เริ่มเกม');
     const game = getGame(room.gameId);
-    game.action(room.match.state, userId, action, context());
+    const out = game.action(room.match.state, userId, action, context());
+    if (out?.relay !== undefined) {
+      this.io.to(`room:${room.code}`).emit('game:relay', out.relay);
+      return this.save(room);
+    }
     if (!game.tickMs) this.afterChange(room);
   }
 
@@ -380,6 +432,7 @@ export class RoomManager {
   private stopEngine(room: Room) {
     clearInterval(room.loop);
     clearTimeout(room.timer);
+    clearTimeout(room.botTimer);
     room.loop = room.timer = undefined;
   }
 
@@ -403,6 +456,7 @@ export class RoomManager {
     if (game.isOver(room.match.state) || active.length === 1) return this.finish(room);
     if (!game.tickMs) {
       this.scheduleWake(room);
+      this.scheduleBot(room);
       this.save(room);
     }
   }
@@ -411,7 +465,7 @@ export class RoomManager {
     if (!room.match) return;
     const game = getGame(room.gameId);
     const send = (target: string, viewer: string | null) => {
-      const update: GameUpdate = { gameId: room.gameId, now: Date.now(), view: game.view(room.match!.state, viewer) };
+      const update: GameUpdate = { gameId: room.gameId, now: Date.now(), view: game.view(room.match!.state, viewer, !!onlyUser) };
       const to = this.io.to(target);
       (game.tickMs && !onlyUser && room.status === 'playing' ? to.volatile : to).emit('game:state', update);
     };
@@ -436,12 +490,26 @@ export class RoomManager {
   }
 
   private async record(room: Room, match: NonNullable<RoomData['match']>, standings: Standing[], players: string[]) {
+    const tell = (id: string, news: RewardNews) => this.io.to(`user:${id}`).emit('rewards', news);
+    if (room.bot) {
+      const human = players.find((id) => id !== 'bot'), level = room.bot;
+      try {
+        if (human) {
+          const won = standings.find((s) => s.playerId === human)!.placement === 1 && standings.filter((s) => s.placement === 1).length === 1;
+          const news = await saveBotMatch(this.db, human, room.gameId, level, won);
+          if (room.match === match) room.results = room.results!.map((r) => (r.playerId === human ? { ...r, coinsGained: news.coins } : r));
+          tell(human, news);
+        }
+      } catch (err) { console.error('[match] บันทึกรางวัลไม่สำเร็จ', err); }
+      return this.changed(room);
+    }
     const job = {
+      stayed: players,
       id: match.id, gameId: room.gameId, roomCode: room.code, options: room.options, startedAt: match.startedAt, standings,
     };
     for (let attempt = 0; ; attempt++) {
       try {
-        const results = await saveMatch(this.db, job);
+        const { results, news } = await saveMatch(this.db, job);
         // เจ้าของห้องอาจเริ่มเกมใหม่ไปแล้วระหว่างรอ
         if (room.match === match) {
           room.results = results;
@@ -450,7 +518,7 @@ export class RoomManager {
             p.user = { ...p.user, xp: p.user.xp + gained };
           }
         }
-        players.forEach((id) => this.io.to(`user:${id}`).emit('me:changed'));
+        players.forEach((id) => { this.io.to(`user:${id}`).emit('me:changed'); if (news.has(id)) tell(id, news.get(id)!); });
         break;
       } catch (err) {
         console.error('[match] บันทึกผลไม่สำเร็จ', match.id, err);
@@ -490,7 +558,7 @@ export class RoomManager {
 
   private async saveNow(room: Room) {
     if (!this.rooms.has(room.code)) return;
-    const data: RoomData = { ...this.view(room), match: room.match };
+    const data: RoomData = { ...this.view(room), match: room.match, bot: room.bot };
     await this.redis.set(`room:${room.code}`, JSON.stringify(data), 'EX', ROOM_TTL_SECONDS);
     await this.redis.sadd('rooms', room.code);
   }
@@ -503,7 +571,7 @@ export class RoomManager {
         await this.redis.srem('rooms', code);
         continue;
       }
-      const room: Room = { ...(JSON.parse(raw) as RoomData), graceTimers: new Map() };
+      const room: Room = { bot: null, ...(JSON.parse(raw) as Omit<RoomData, 'bot'>), graceTimers: new Map() };
       const game = getGame(room.gameId);
       this.rooms.set(code, room);
       if (room.status === 'playing' && !game.resumable) {
@@ -513,13 +581,13 @@ export class RoomManager {
         this.system(room, 'เซิร์ฟเวอร์รีสตาร์ต เริ่มการแข่งใหม่ได้เลย');
       }
       for (const p of room.players) {
-        if (p.left) continue;
+        if (p.left || p.user.bot) continue;
         this.roomOf.set(p.user.id, code);
         p.connected = false;
         if (room.status === 'playing') game.setPresence(room.match!.state, p.user.id, 'away', context());
         this.armGrace(room, p.user.id);
       }
-      if (room.status === 'playing') this.runEngine(room);
+      if (room.status === 'playing') { this.runEngine(room); this.scheduleBot(room); }
     }
   }
 

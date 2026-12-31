@@ -16,6 +16,8 @@ export interface Config {
   redisUrl: string;
   cookieSecure: boolean;
   trustProxy: number;
+  /** ชื่อผู้ใช้ของผู้ดูแล (ตัวพิมพ์เล็ก) */
+  admins: string[];
 }
 
 export const loadConfig = (): Config => ({
@@ -28,4 +30,5 @@ export const loadConfig = (): Config => ({
   redisUrl: required('REDIS_URL'),
   cookieSecure: process.env.COOKIE_SECURE === '1',
   trustProxy: Number(process.env.TRUST_PROXY ?? 0),
+  admins: (process.env.ADMIN_USERNAMES ?? '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean),
 });

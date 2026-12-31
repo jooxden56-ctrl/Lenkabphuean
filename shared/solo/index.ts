@@ -1,4 +1,5 @@
 import type { PublicUser } from '../types.ts';
+import type { RewardNews } from '../rewards.ts';
 import type { SoloGame } from './core.ts';
 import { runner } from './runner.ts';
 import { tower } from './tower.ts';
@@ -16,6 +17,7 @@ export const SOLO: SoloMeta[] = [
 export const SOLO_GAMES: Record<string, SoloGame<any>> = { runner, tower, fruit };
 
 export interface SoloRow { rank: number; user: PublicUser; score: number; detail: string; at: string }
-export type SoloScope = 'all' | 'week' | 'friends';
-export interface SoloStart { token: string; seed: number; best: number; /** คะแนนของคนอื่น เรียงจากน้อยไปมาก ใช้เป็นเป้าให้แซง */ rivals: { name: string; score: number }[] }
-export interface SoloResult { score: number; detail: string; best: number; isBest: boolean; rank: number }
+export type SoloScope = 'all' | 'week' | 'friends' | 'daily';
+export interface Challenge { code: string; gameId: string; score: number; detail: string; at: string; user: PublicUser; top: SoloRow[] }
+export interface SoloStart { token: string; seed: number; best: number; /** คะแนนของคนอื่น เรียงจากน้อยไปมาก ใช้เป็นเป้าให้แซง */ rivals: { name: string; score: number }[]; /** รอบที่เหลือของด่านประจำวัน */ triesLeft?: number }
+export interface SoloResult { runId: string; news: RewardNews; score: number; detail: string; best: number; isBest: boolean; rank: number }

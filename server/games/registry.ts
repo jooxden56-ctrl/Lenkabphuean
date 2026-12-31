@@ -6,9 +6,11 @@ import { quiz } from './quiz.ts';
 import { racing } from './racing.ts';
 import { xo } from './xo.ts';
 import { hos } from './hos.ts';
+import { snakes } from './snakes.ts';
+import { draw } from './draw.ts';
 
 /** เพิ่มเกมใหม่: เขียนโมดูลตาม GameModule แล้วใส่ไว้ในรายการนี้ */
-const modules: GameModule[] = [hos, xo, ludo, quiz, racing];
+const modules: GameModule[] = [draw, snakes, hos, xo, ludo, quiz, racing];
 
 const byId = new Map(modules.map((m) => [m.meta.id, m]));
 export const gameList = modules.map((m) => m.meta);

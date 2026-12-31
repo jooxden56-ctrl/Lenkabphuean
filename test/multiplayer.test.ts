@@ -4,7 +4,10 @@
  */
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { randomBytes } from 'node:crypto';
+import { createECDH, randomBytes } from 'node:crypto';
+import { decrypt } from '../server/push.ts';
+import { thaiDay, featuredGame, missionsFor } from '../server/rewards.ts';
+import { MISSIONS, SHOP, streakBonus, type DailyView } from '../shared/rewards.ts';
 import { io, type Socket } from 'socket.io-client';
 import { startServer } from '../server/app.ts';
 import { connectRedis } from '../server/redis.ts';
@@ -15,17 +18,27 @@ import type { QuizView } from '../shared/quiz.ts';
 import type { XoView } from '../shared/xo.ts';
 import { legalMoves, type HosView } from '../shared/hos.ts';
 import { SOLO_GAMES, type SoloResult, type SoloRow, type SoloStart } from '../shared/solo/index.ts';
+import { sliding } from '../shared/solo/tower.ts';
+import type { DrawView } from '../shared/draw.ts';
 import { trackById, type RacingView } from '../shared/racing.ts';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const redisUrl = process.env.TEST_REDIS_URL;
 if (!databaseUrl || !redisUrl) throw new Error('ต้องตั้ง TEST_DATABASE_URL และ TEST_REDIS_URL');
 
-const config: Config = { port: 0, databaseUrl, databaseSsl: 'off', redisUrl, cookieSecure: false, trustProxy: 1 };
-const timings = { lobbyGraceMs: 600, gameGraceMs: 1500 };
-let server: Awaited<ReturnType<typeof startServer>>;
 const run = randomBytes(3).toString('hex');
+const config: Config = { port: 0, databaseUrl, databaseSsl: 'off', redisUrl, cookieSecure: false, trustProxy: 1, admins: [`t${run}_admin`] };
+const timings = { lobbyGraceMs: 600, gameGraceMs: 1500, botThinkMs: 5 };
+let server: Awaited<ReturnType<typeof startServer>>;
 let counter = 0;
+
+/** รับคำขอแจ้งเตือนแทนบริการของเบราว์เซอร์ */
+const pushed: { url: string; body: Buffer; auth: string }[] = [];
+let pushStatus = 201;
+const fakePush = (async (url: string, init: RequestInit) => {
+  pushed.push({ url, body: Buffer.from(init.body as Uint8Array), auth: (init.headers as Record<string, string>).Authorization });
+  return new Response(null, { status: pushStatus });
+}) as unknown as typeof fetch;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function until<T>(what: string, read: () => T | Promise<T>, ms = 5000): Promise<NonNullable<T>> {
@@ -117,7 +130,7 @@ before(async () => {
   const redis = connectRedis(redisUrl);
   await redis.flushdb();
   await redis.quit();
-  server = await startServer(config, timings);
+  server = await startServer(config, timings, { fetch: fakePush });
 });
 after(async () => {
   everyone.forEach((p) => p.socket?.disconnect());
@@ -148,7 +161,7 @@ test('ฐานข้อมูล: ทุกตารางอยู่ใน sc
   const { rows } = await server.db.query(
     `select n.nspname as schema, c.relname as name, c.relrowsecurity as rls from pg_class c join pg_namespace n on n.oid = c.relnamespace
      where c.relkind = 'r' and n.nspname in ('public', 'lenkabphuean')`);
-  assert.equal(rows.length, 9);
+  assert.equal(rows.length, 18);
   assert.ok(rows.every((r) => r.schema === 'lenkabphuean' && r.rls));
 });
 
@@ -294,7 +307,7 @@ test('เกมเดี่ยว: เซิร์ฟเวอร์คิดค
     const game = SOLO_GAMES.tower, s = game.create(seed), inputs: number[] = [];
     let last = 0;
     while (!s.over) {
-      const top = s.floors.at(-1), n = s.floors.length, axis = n & 1 ? 'x' : 'z', path = (s.since / 60) * (3.4 + 5 * (n / (n + 55))) % 20.8, out = path < 10.4 ? path - 5.2 : 15.6 - path, off = Math.abs((n & 2 ? out : -out) - top[axis]);
+      const top = s.floors.at(-1), n = s.floors.length, axis = n & 1 ? 'x' : 'z', off = Math.abs(sliding(s)[axis] - top[axis]);
       if (s.since > 8 && (n > floors ? off > 4.5 : off < 0.4)) { inputs.push(s.t - last, 1); last = s.t; game.act(s, 1); }
       if (!s.over) game.step(s);
     }
@@ -331,6 +344,225 @@ test('เกมเดี่ยว: เซิร์ฟเวอร์คิดค
   assert.equal((await c.http<SoloRow[]>('GET', '/solo/tower/board?scope=friends')).data.length, 0);
   assert.deepEqual((await a.http<SoloRow[]>('GET', '/solo/tower/board?scope=friends')).data.map((r) => r.score), [better.result.score, first.result.score]);
   assert.equal((await c.http('GET', `/users/${b.user.username}`)).data.solo.tower, better.result.score);
+});
+
+test('บัญชี: กู้ด้วยรหัสครั้งเดียว เปลี่ยนรหัสผ่านแล้วเครื่องอื่นหลุด', async () => {
+  const p = await Player.create(false), code = (p.user as any).recoveryCode as string, name = p.user.username;
+  assert.match(code, /^([A-Z2-9]{4}-){3}[A-Z2-9]{4}$/);
+  const thief = new Player();
+  assert.equal((await thief.http('POST', '/auth/recover', { username: name, code: 'AAAA-AAAA-AAAA-AAAA', password: 'new password 1' })).status, 401);
+  const other = new Player();
+  const ok = await other.http('POST', '/auth/recover', { username: name.toUpperCase(), code: code.toLowerCase().replaceAll('-', ' '), password: 'new password 1' });
+  assert.equal(ok.status, 200);
+  assert.notEqual(ok.data.recoveryCode, code);
+  assert.equal((await p.http('GET', '/me')).status, 401, 'เครื่องเดิมต้องหลุด');
+  assert.equal((await thief.http('POST', '/auth/recover', { username: name, code, password: 'new password 2' })).status, 401, 'รหัสเดิมใช้ซ้ำไม่ได้');
+  assert.equal((await p.http('POST', '/auth/login', { username: name, password: 'correct horse' })).status, 401);
+  assert.equal((await p.http('POST', '/auth/login', { username: name, password: 'new password 1' })).status, 200);
+  assert.equal((await p.http('POST', '/me/password', { password: 'wrong', next: 'new password 3' })).status, 403);
+  await sleep(5);
+  assert.equal((await p.http('POST', '/me/password', { password: 'new password 1', next: 'new password 3' })).status, 200);
+  assert.equal((await p.http('GET', '/me')).status, 200);
+  assert.equal((await other.http('GET', '/me')).status, 401);
+  assert.equal((await p.http('POST', '/me/recovery', { password: 'new password 3' })).status, 200);
+  const me = (await p.http('GET', '/me')).data;
+  assert.ok(me.hasRecovery && !('recoveryCode' in me) && !JSON.stringify(me).includes('hash'));
+});
+
+test('บล็อกและรายงาน: กันเพื่อน ข้อความ และห้อง เก็บหลักฐาน ผู้ดูแลระงับบัญชีได้', async () => {
+  const [a, b] = await makePlayers(2);
+  await a.http('POST', '/friends', { username: b.user.username });
+  await b.http('POST', '/friends', { username: a.user.username });
+  const { code } = await a.send<RoomView>('room:create', { gameId: 'xo', isPublic: true });
+  await b.send('room:join', { code });
+  await b.send('room:chat', { text: 'คำหยาบ' });
+  await a.send('room:chat', { text: 'หยุดนะ' });
+  assert.equal((await a.http('POST', `/reports/${b.user.id}`, { reason: 'nope' })).status, 400);
+  assert.equal((await a.http('POST', `/reports/${b.user.id}`, { reason: 'rude', note: 'พูดไม่ดี' })).status, 201);
+  assert.equal((await a.http('POST', `/blocks/${b.user.id}`)).status, 200);
+  await b.send('room:leave');
+  await assert.rejects(b.send('room:join', { code }), /เข้าห้องนี้ไม่ได้/);
+  assert.notEqual((await b.send<RoomView>('room:quick', { gameId: 'xo' })).code, code);
+  assert.equal((await a.http<Friend[]>('GET', '/friends')).data.length, 0);
+  await assert.rejects(b.send('dm:send', { userId: a.user.id, text: 'หวัดดี' }), /เฉพาะเพื่อน/);
+  assert.equal((await b.http('POST', '/friends', { username: a.user.username })).status, 404);
+  assert.deepEqual((await a.http('GET', '/blocks')).data.map((u: PublicUser) => u.id), [b.user.id]);
+  await a.http('DELETE', `/blocks/${b.user.id}`);
+  assert.equal((await b.http('POST', '/friends', { username: a.user.username })).status, 201);
+  // ผู้ดูแล
+  assert.equal((await a.http('GET', '/admin/reports')).status, 404);
+  const admin = new Player();
+  await admin.http('POST', '/auth/register', { username: `t${run}_admin`, displayName: 'ผู้ดูแล', password: 'correct horse' });
+  const report = (await admin.http('GET', '/admin/reports')).data.find((r: any) => r.target.id === b.user.id);
+  assert.deepEqual([report.reason, report.note, report.evidence, report.suspended], ['rude', 'พูดไม่ดี', ['คำหยาบ'], false]);
+  await admin.http('POST', `/admin/users/${b.user.id}/suspend`, { on: true });
+  await until('ถูกตัดการเชื่อมต่อ', () => !b.socket.connected);
+  assert.equal((await b.http('GET', '/me')).status, 401);
+  assert.equal((await b.http('POST', '/auth/login', { username: b.user.username, password: 'correct horse' })).status, 403);
+  await admin.http('POST', `/admin/reports/${report.id}/resolve`);
+  assert.ok(!(await admin.http('GET', '/admin/reports')).data.some((r: any) => r.id === report.id));
+});
+
+test('แจ้งเตือน: ส่งถึงเพื่อนที่ไม่ได้เปิดเว็บ ปฏิเสธปลายทางแปลก และลบอุปกรณ์ที่ถอนแล้ว', async () => {
+  const [a, b] = await makePlayers(2);
+  await a.http('POST', '/friends', { username: b.user.username });
+  await b.http('POST', '/friends', { username: a.user.username });
+  const device = createECDH('prime256v1'), auth = randomBytes(16);
+  device.generateKeys();
+  const keys = { p256dh: device.getPublicKey().toString('base64url'), auth: auth.toString('base64url') };
+  assert.ok(Buffer.from((await b.http('GET', '/push/key')).data.key, 'base64url').length === 65);
+  for (const endpoint of ['http://fcm.googleapis.com/a', 'https://localhost/a', 'https://evilfcm.googleapis.com.example.com/a', 'https://fcm.googleapis.com:8443/a', 'https://169.254.169.254/latest'])
+    assert.equal((await b.http('POST', '/push', { endpoint, keys })).status, 400, endpoint);
+  assert.equal((await b.http('POST', '/push', { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'AAAA', auth: keys.auth } })).status, 400);
+  assert.equal((await b.http('POST', '/push', { endpoint: `https://fcm.googleapis.com/fcm/send/${run}`, keys })).status, 201);
+  assert.ok((await a.http<Friend[]>('GET', '/friends')).data[0].reachable);
+  const { code } = await a.send<RoomView>('room:create', { gameId: 'xo' });
+  pushed.length = 0;
+  await a.send('room:invite', { userId: b.user.id });
+  assert.equal(pushed.length, 0, 'คนที่เปิดเว็บอยู่ไม่ต้องแจ้งซ้ำ');
+  b.socket.disconnect();
+  await sleep(80);
+  await a.send('room:invite', { userId: b.user.id });
+  const first = await until('แจ้งเตือน', () => pushed[0]), body = JSON.parse(decrypt(first.body, device, auth));
+  assert.equal(body.url, `/room/${code}`);
+  assert.match(first.auth, /^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=[\w-]+$/);
+  pushStatus = 410;
+  await a.send('dm:send', { userId: b.user.id, text: 'อยู่ไหน' });
+  await until('ลบอุปกรณ์', async () => !(await a.http<Friend[]>('GET', '/friends')).data[0].reachable);
+  pushStatus = 201;
+});
+
+test('บอท: เปิดห้องแล้วเริ่มทันที เล่นจนจบ ได้เหรียญแต่ไม่กระทบเรตติ้ง', { timeout: 60_000 }, async () => {
+  const [p] = await makePlayers(1);
+  await assert.rejects(p.send('room:bot', { gameId: 'quiz', level: 'easy' }), /ยังไม่มีบอท/);
+  await assert.rejects(p.send('room:bot', { gameId: 'hos', level: 'god' }), /ยังไม่มีบอท/);
+  const room = await p.send<RoomView>('room:bot', { gameId: 'hos', level: 'easy' });
+  assert.ok(room.status === 'playing' && room.bot === 'easy' && !room.isPublic);
+  const other = await Player.create();
+  await assert.rejects(other.send('room:join', { code: room.code }), /เริ่มเกมไปแล้ว|เต็ม/);
+  while (p.room?.status !== 'finished') {
+    const v = await until('ตาเรา', () => { const g = p.game?.view as HosView | undefined; return p.room?.status === 'finished' ? 'end' : g && (g.phase !== 'play' || g.players[g.turn].id === p.user.id) ? g : null; }, 9000);
+    if (v === 'end') break;
+    if (v.phase !== 'play') { await sleep(100); continue; }
+    const m = legalMoves(v.board, v.turn, v.chain)[0], seq = v.last?.seq ?? 0;
+    await p.send('game:action', { action: { type: 'move', from: m.from, to: m.to } });
+    await until('เดินแล้ว', () => ((p.game!.view as HosView).last?.seq ?? 0) > seq);
+  }
+  await until('เหรียญ', () => p.room?.results?.some((r) => r.playerId === p.user.id && (r.coinsGained ?? 0) >= 2));
+  const seen = (await p.http('GET', `/users/${p.user.username}`)).data;
+  assert.ok(seen.stats.length === 0 && seen.user.xp === 0 && seen.achievements.includes('first'));
+  assert.ok((await p.http('GET', '/me')).data.coins >= 22);
+  assert.equal((await p.http('GET', '/matches')).data.length, 0);
+  await p.send('room:configure', { bot: 'hard' });
+  await until('เปลี่ยนระดับ', () => p.room?.bot === 'hard');
+  await assert.rejects(p.send('room:configure', { gameId: 'quiz' }), /ยังไม่มีบอท/);
+  await p.send('room:start');
+  await p.send('room:leave');
+  assert.equal(p.room, null);
+  await assert.rejects(p.send('room:join', { code: room.code }), /ไม่พบห้อง/);
+});
+
+test('ภารกิจ เหรียญตรา และร้านค้า: รับได้ครั้งเดียว ซื้อเมื่อเหรียญพอ เพื่อนเห็นของที่ใส่', async () => {
+  const [p, q] = await makePlayers(2), day = thaiDay(), { db } = server;
+  const today = (await p.http<DailyView>('GET', '/today')).data;
+  assert.deepEqual(today.missions.map((m) => m.id), missionsFor(p.user.id, day).map((m) => m.id));
+  assert.ok(today.missions.every((m, i) => MISSIONS[i].some((x) => x.id === m.id)) && today.streak === 0);
+  assert.equal((await p.http('POST', `/missions/${today.missions[0].id}/claim`)).status, 400);
+  assert.equal((await p.http('POST', '/missions/nope/claim')).status, 404);
+  for (const m of today.missions) await db.query('insert into lenkabphuean.progress (user_id, day, metric, value) values ($1, $2, $3, $4) on conflict (user_id, day, metric) do update set value = excluded.value', [p.user.id, day, m.metric, m.target]);
+  await db.query("update lenkabphuean.users set streak = 6, streak_day = $2::date - 1 where id = $1", [p.user.id, day]);
+  let coins = 0;
+  for (const m of today.missions) {
+    const both = await Promise.all([p.http('POST', `/missions/${m.id}/claim`), p.http('POST', `/missions/${m.id}/claim`)]);
+    assert.deepEqual(both.map((r) => r.status).sort(), [200, 409], 'กดซ้ำได้รางวัลครั้งเดียว');
+    coins += m.coins;
+  }
+  const done = (await p.http<DailyView>('GET', '/today')).data;
+  assert.ok(done.allClaimed && done.streak === 7);
+  coins += streakBonus(7) + 150; // เหรียญตราครบ 7 วัน
+  assert.equal((await p.http('GET', '/me')).data.coins, coins);
+  // ร้านค้า
+  const cheap = SHOP.find((i) => i.slot === 'frame')!, dear = SHOP.reduce((a, b) => (b.price > a.price ? b : a));
+  await db.query('update lenkabphuean.users set coins = $2 where id = $1', [p.user.id, cheap.price + 5]);
+  assert.equal((await p.http('POST', '/items/buy', { item: dear.id })).status, 400);
+  assert.equal((await p.http('POST', '/items/equip', { slot: dear.slot, item: dear.id })).status, 403);
+  const buys = await Promise.all([1, 2, 3].map(() => p.http('POST', '/items/buy', { item: cheap.id })));
+  assert.equal(buys.filter((r) => r.status === 200).length, 1);
+  const me = (await p.http('GET', '/me')).data;
+  assert.ok(me.coins === 5 && me.look.frame === cheap.id);
+  assert.equal((await q.http('GET', `/users/${p.user.username}`)).data.user.look.frame, cheap.id);
+  assert.ok(!('coins' in (await q.http('GET', `/users/${p.user.username}`)).data.user), 'คนอื่นไม่เห็นยอดเหรียญ');
+  assert.equal((await p.http('POST', '/items/equip', { slot: 'frame', item: null })).data.look.frame, undefined);
+});
+
+test('ด่านประจำวันและคำท้า: ด่านเดียวกันทุกคน จำกัดรอบ แจ้งเจ้าของเมื่อถูกแซง', { timeout: 60_000 }, async () => {
+  const [a, b] = await makePlayers(2), game = featuredGame(thaiDay()), wrong = Object.keys(SOLO_GAMES).find((g) => g !== game)!;
+  const one = (await a.http<SoloStart>('POST', `/solo/${game}/start`, { daily: true })).data, two = (await b.http<SoloStart>('POST', `/solo/${game}/start`, { daily: true })).data;
+  assert.ok(one.seed === two.seed && one.triesLeft === 2);
+  assert.equal((await a.http('POST', `/solo/${wrong}/start`, { daily: true })).status, 409);
+  const tries = await Promise.all([1, 2, 3, 4].map(() => a.http('POST', `/solo/${game}/start`, { daily: true })));
+  assert.equal(tries.filter((r) => r.status === 200).length, 2, 'วันละ 3 รอบ');
+  // คำท้าในเกมตึก: ปล่อยพลาดเร็ว ๆ
+  const play = (seed: number, floors: number) => {
+    const g = SOLO_GAMES.tower, s = g.create(seed), inputs: number[] = [];
+    let last = 0;
+    while (!s.over) {
+      const top = s.floors.at(-1), axis = s.floors.length & 1 ? 'x' : 'z', off = Math.abs(sliding(s)[axis as 'x'] - top[axis]);
+      if (s.since > 8 && (s.floors.length > floors ? off > 4.5 : off < 0.4)) { inputs.push(s.t - last, 1); last = s.t; g.act(s, 1); }
+      if (!s.over) g.step(s);
+    }
+    return { ticks: s.t + 1, inputs };
+  };
+  const round = async (p: Player, floors: number, body: object) => {
+    const start = (await p.http<SoloStart>('POST', '/solo/tower/start', body)).data, r = play(start.seed, floors);
+    await sleep(Math.max(0, (r.ticks / 60 - 2.8) * 1000));
+    const done = await p.http<SoloResult>('POST', '/solo/tower/finish', { token: start.token, ...r });
+    assert.equal(done.status, 200);
+    return { start, result: done.data };
+  };
+  const mine = await round(a, 1, {});
+  assert.ok(mine.result.news.coins > 0);
+  assert.equal((await b.http('POST', '/challenges', { run: mine.result.runId })).status, 404, 'ใช้รอบของคนอื่นท้าไม่ได้');
+  const { code } = (await a.http('POST', '/challenges', { run: mine.result.runId })).data;
+  const seen = await new Player().http('GET', `/challenges/${code}`);
+  assert.ok(seen.status === 200 && seen.data.score === mine.result.score && seen.data.user.id === a.user.id && !('seed' in seen.data));
+  const news: string[] = [];
+  a.socket.on('news', (t: string) => news.push(t));
+  const reply = await round(b, 4, { challenge: code });
+  assert.equal(reply.start.seed, mine.start.seed);
+  assert.ok(reply.result.score > mine.result.score);
+  await until('เจ้าของรู้ว่าถูกแซง', () => news.length === 1);
+  await until('เหรียญตราคำท้า', async () => (await a.http('GET', `/users/${a.user.username}`)).data.achievements.includes('dare'));
+  assert.deepEqual((await a.http('GET', `/challenges/${code}`)).data.top.map((r: SoloRow) => r.user.id), [b.user.id]);
+  assert.equal((await a.http('GET', '/challenges/ZZZZZZZZ')).status, 404);
+});
+
+test('วาดรูปทายคำ 3 คน: เส้นถึงทุกจอทันที คนกลับเข้ามาเห็นรูปครบ และคำตอบไม่หลุด', { timeout: 60_000 }, async () => {
+  const ps = await makePlayers(3);
+  await startMatch(ps, 'draw', { rounds: 1, seconds: 50 });
+  const view = (p: Player) => p.game!.view as DrawView;
+  await until('ทุกจอพร้อม', () => ps.every((p) => p.game));
+  const drawer = ps.find((p) => view(p).drawer === p.user.id)!, [g1, g2] = ps.filter((p) => p !== drawer), relays: any[] = [];
+  g1.socket.on('game:relay', (r: any) => relays.push(r));
+  await drawer.send('game:action', { action: { type: 'pick', index: 0 } });
+  await until('เริ่มวาด', () => ps.every((p) => view(p).phase === 'draw'));
+  const word = view(drawer).word!;
+  assert.ok(word && view(g1).word === null);
+  drawer.socket.emit('game:input', { type: 'draw', op: { t: 'begin', c: 0, w: 1, x: 5, y: 5 } });
+  drawer.socket.emit('game:input', { type: 'draw', op: { t: 'move', p: [10, 10, 20, 20] } });
+  await until('เส้นมาถึง', () => relays.length === 2);
+  g2.socket.disconnect();
+  await sleep(60);
+  g2.game = null;
+  await g2.connect();
+  assert.deepEqual((await until('ภาพเต็ม', () => g2.game?.view as DrawView)).strokes, [{ c: 0, w: 1, p: [5, 5, 10, 10, 20, 20] }]);
+  await g1.fails('room:chat', { text: `เฉลย ${word}` }, /เฉลยคำตอบ/);
+  await g1.send('game:action', { action: { type: 'guess', text: word } });
+  await until('คนทายถูกเห็นคำ', () => view(g1).word === word);
+  assert.ok(!JSON.stringify(view(g2)).includes(word));
+  await g2.send('game:action', { action: { type: 'guess', text: word } });
+  await until('เฉลย', () => view(drawer).phase === 'reveal' && view(drawer).players.find((p) => p.id === drawer.user.id)!.score === 60);
+  await leaveAll(ps);
 });
 
 test('หมากฮอส 2 คน: เล่นผ่านเซิร์ฟเวอร์จนจบ ทุกจอเห็นตรงกันทุกตา', { timeout: 90_000 }, async () => {

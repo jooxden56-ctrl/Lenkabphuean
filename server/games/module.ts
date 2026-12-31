@@ -1,4 +1,4 @@
-import type { GameMeta, GameOptions, Standing } from '../../shared/types.ts';
+import type { BotLevel, GameMeta, GameOptions, Standing } from '../../shared/types.ts';
 import type { Tx } from '../db.ts';
 
 export interface EngineContext {
@@ -29,11 +29,17 @@ export interface GameModule<State = any, Prepared = any> {
   prepare?(db: Tx, options: GameOptions): Promise<Prepared>;
   create(playerIds: string[], options: GameOptions, prepared: Prepared, ctx: EngineContext): State;
   /** โยน UserError ถ้าการกระทำผิดกติกา */
-  action(state: State, playerId: string, action: unknown, ctx: EngineContext): void;
+  /** คืน { relay } เพื่อส่งเฉพาะสิ่งที่เพิ่มขึ้นให้ทุกคนในห้อง แทนการส่งภาพรวมใหม่ทั้งหมด */
+  action(state: State, playerId: string, action: unknown, ctx: EngineContext): void | { relay: unknown };
   advance(state: State, ctx: EngineContext): void;
   wakeAt?(state: State): number | null;
   setPresence(state: State, playerId: string, presence: Presence, ctx: EngineContext): void;
-  view(state: State, viewerId: string | null): unknown;
+  /** สิ่งที่บอทจะทำ ณ ตอนนี้ หรือ null ถ้ายังไม่ถึงตา */
+  bot?(state: State, playerId: string, level: BotLevel, ctx: EngineContext): unknown;
+  /** โยน UserError ถ้าข้อความในแชตห้องจะทำให้เกมเสีย */
+  checkChat?(state: State, playerId: string, text: string): void;
+  /** full คือภาพรวมทั้งหมดสำหรับคนที่เพิ่งเข้ามา เกมที่ใช้ relay จะละส่วนที่ส่งไปแล้วได้เมื่อ full เป็น false */
+  view(state: State, viewerId: string | null, full?: boolean): unknown;
   isOver(state: State): boolean;
   /** อันดับ ณ ตอนนี้ แพลตฟอร์มอาจเรียกก่อนเกมจบถ้าเหลือผู้เล่นคนเดียว */
   standings(state: State): Standing[];

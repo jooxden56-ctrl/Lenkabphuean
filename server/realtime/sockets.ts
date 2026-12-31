@@ -4,14 +4,16 @@ import type { Db } from '../db.ts';
 import { rateLimit, type Cache } from '../redis.ts';
 import { UserError } from '../errors.ts';
 import { readToken, sessionKey, type Sessions } from '../auth.ts';
-import { areFriends, findUser, friendIds, isUuid } from '../users.ts';
+import { areFriends, blockedWith, findUser, friendIds, isUuid } from '../users.ts';
 import type { Ack, DirectMessage, Invite, PublicUser } from '../../shared/types.ts';
 import type { RoomManager } from './rooms.ts';
+import type { Push } from '../push.ts';
+import { getGame } from '../games/registry.ts';
 
 const PRESENCE_SECONDS = 70;
 
-export function attachSockets(io: Server, deps: { db: Db; redis: Cache; sessions: Sessions; rooms: RoomManager }) {
-  const { db, redis, sessions, rooms } = deps;
+export function attachSockets(io: Server, deps: { db: Db; redis: Cache; sessions: Sessions; rooms: RoomManager; push: Push }) {
+  const { db, redis, sessions, rooms, push } = deps;
   const socketCount = new Map<string, number>();
 
   const tellFriends = async (userId: string) => {
@@ -74,9 +76,13 @@ export function attachSockets(io: Server, deps: { db: Db; redis: Cache; sessions
     handle('room:create', async (p) => rooms.create(await me(), p));
     handle('room:join', async (p) => {
       await rateLimit(redis, `join:${userId}`, 20, 60);
-      return rooms.join(await me(), p.code);
+      return rooms.join(await me(), p.code, await blockedWith(db, userId));
     });
-    handle('room:quick', async (p) => rooms.quickPlay(await me(), p.gameId));
+    handle('room:quick', async (p) => rooms.quickPlay(await me(), p.gameId, await blockedWith(db, userId)));
+    handle('room:bot', async (p) => {
+      await rateLimit(redis, `bot:${userId}`, 20, 60);
+      return rooms.createWithBot(await me(), p);
+    });
     handle('room:leave', () => rooms.leave(userId));
     handle('room:ready', (p) => rooms.setReady(userId, p.ready));
     handle('room:configure', (p) => rooms.configure(userId, p));
@@ -93,6 +99,7 @@ export function attachSockets(io: Server, deps: { db: Db; redis: Cache; sessions
       await rateLimit(redis, `invite:${userId}:${p.userId}`, 3, 60, 'เพิ่งชวนไป รอสักครู่ก่อนชวนอีกครั้ง');
       const invite: Invite = { code: room.code, gameId: room.gameId, from: await me() };
       io.to(`user:${p.userId}`).emit('invite', invite);
+      if (!socketCount.has(p.userId)) void push.notify(p.userId, { title: `${invite.from.displayName} ชวนเล่น ${getGame(room.gameId).meta.name}`, body: `แตะเพื่อเข้าห้อง ${room.code}`, url: `/room/${room.code}`, tag: 'invite' });
     });
 
     handle('game:action', (p) => rooms.action(userId, p.action));
@@ -116,6 +123,7 @@ export function attachSockets(io: Server, deps: { db: Db; redis: Cache; sessions
         [id, userId, p.userId, body]);
       const message = { id, senderId: userId, recipientId: p.userId, body, createdAt: rows[0].created_at.toISOString() };
       io.to(`user:${p.userId}`).to(`user:${userId}`).emit('dm', message);
+      if (!socketCount.has(p.userId)) void me().then((u) => push.notify(p.userId, { title: u.displayName, body: body.slice(0, 120), url: `/friends/${userId}`, tag: `dm-${userId}` }));
       return message;
     });
 

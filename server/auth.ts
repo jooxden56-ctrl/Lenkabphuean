@@ -43,15 +43,24 @@ export class Sessions {
 
   async start(res: Response, userId: string) {
     const token = randomBytes(32).toString('base64url');
-    await this.redis.set(`sess:${sessionKey(token)}`, userId, 'EX', SESSION_SECONDS);
+    await this.redis.set(`sess:${sessionKey(token)}`, `${userId} ${Date.now()}`, 'EX', SESSION_SECONDS);
     res.cookie(COOKIE, token, {
       httpOnly: true, sameSite: 'lax', secure: this.config.cookieSecure, path: '/', maxAge: SESSION_SECONDS * 1000,
     });
   }
 
-  userIdFor(cookieHeader: string | undefined): Promise<string | null> {
-    const token = readToken(cookieHeader);
-    return token ? this.redis.get(`sess:${sessionKey(token)}`) : Promise.resolve(null);
+  async userIdFor(cookieHeader: string | undefined): Promise<string | null> {
+    const token = readToken(cookieHeader), saved = token && await this.redis.get(`sess:${sessionKey(token)}`);
+    if (!saved) return null;
+    // เซสชันรุ่นก่อนไม่มีเวลาเริ่ม ถือว่าเก่าที่สุด
+    const [userId, at = '0'] = saved.split(' ');
+    const cut = await this.redis.get(`sess-cut:${userId}`);
+    return cut && Number(at) < Number(cut) ? null : userId;
+  }
+
+  /** ออกจากระบบทุกเครื่องของบัญชีนี้ */
+  async endAll(userId: string) {
+    await this.redis.set(`sess-cut:${userId}`, String(Date.now()), 'EX', SESSION_SECONDS);
   }
 
   async end(req: Request, res: Response): Promise<string | null> {

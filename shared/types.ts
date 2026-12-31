@@ -1,3 +1,5 @@
+import type { Look } from './rewards.ts';
+
 export type GameMode = 'turn-based' | 'real-time';
 
 export interface Avatar { face: number; color: number }
@@ -8,7 +10,22 @@ export interface PublicUser {
   displayName: string;
   avatar: Avatar;
   xp: number;
+  /** ของแต่งที่ใส่อยู่ */
+  look: Look;
+  bot?: BotLevel;
 }
+export type BotLevel = 'easy' | 'medium' | 'hard';
+export const BOT_LEVELS: { value: BotLevel; label: string; name: string }[] = [
+  { value: 'easy', label: 'ง่าย', name: 'บอทมือใหม่' }, { value: 'medium', label: 'กลาง', name: 'บอทขาประจำ' }, { value: 'hard', label: 'โหด', name: 'บอทเซียน' },
+];
+/** ข้อมูลของตัวเอง */
+export interface MeUser extends PublicUser { coins: number; hasRecovery: boolean; /** ส่งมาครั้งเดียวตอนสมัครหรือกู้บัญชี */ recoveryCode?: string }
+
+export const REPORT_REASONS = [
+  { value: 'rude', label: 'พูดจาหยาบคายหรือคุกคาม' }, { value: 'sexual', label: 'เนื้อหาทางเพศ' },
+  { value: 'cheat', label: 'โกงหรือก่อกวนเกม' }, { value: 'spam', label: 'สแปมหรือหลอกลวง' }, { value: 'other', label: 'อื่น ๆ' },
+];
+export interface AdminReport { id: string; reason: string; note: string; evidence: string[]; at: string; reporter: string; target: PublicUser; suspended: boolean; total: number }
 
 export type OptionValue = string | number;
 export interface OptionDef {
@@ -26,6 +43,8 @@ export interface GameMeta {
   howTo: string[];
   mode: GameMode;
   minPlayers: number;
+  /** มีบอทให้เล่นด้วย luck คือเกมดวง ไม่มีระดับให้เลือก */
+  bots?: 'skill' | 'luck';
   maxPlayers: number;
   options: OptionDef[];
 }
@@ -42,6 +61,7 @@ export interface MatchResult extends Standing {
   ratingBefore: number;
   ratingAfter: number;
   xpGained: number;
+  coinsGained?: number;
 }
 
 export interface RoomPlayer {
@@ -79,6 +99,8 @@ export interface RoomView {
   resultPlayers: RoomPlayer[];
   /** true ถ้าบันทึกผลลงฐานข้อมูลไม่สำเร็จ */
   resultsUnsaved: boolean;
+  /** ห้องสู้บอท ไม่นับเรตติ้ง */
+  bot: BotLevel | null;
 }
 
 export interface LobbyRoom {
@@ -95,6 +117,8 @@ export interface Friend {
   user: PublicUser;
   status: 'accepted' | 'incoming' | 'outgoing';
   online: boolean;
+  /** เปิดแจ้งเตือนไว้ ชวนได้แม้ไม่ได้เปิดเว็บ */
+  reachable: boolean;
   room: { code: string; gameId: string; joinable: boolean } | null;
   unread: number;
 }

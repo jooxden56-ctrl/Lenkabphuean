@@ -3,6 +3,7 @@ import {
   type HosCell, type HosMove, type HosTheme, type HosView, type Side,
 } from '../../shared/hos.ts';
 import { UserError } from '../errors.ts';
+import { hosBot } from './hosBot.ts';
 import { rank, type EngineContext, type GameModule } from './module.ts';
 
 const AWAY_MS = 2_000;
@@ -81,6 +82,7 @@ export const hos: GameModule<HosState> = {
     ],
     mode: 'turn-based',
     minPlayers: 2,
+    bots: 'skill',
     maxPlayers: 2,
     options: [
       { key: 'theme', label: 'ฉากและชุดหมาก', default: 'random', choices: [{ value: 'random', label: 'สุ่มฉาก' }, ...HOS_THEMES] },
@@ -140,6 +142,16 @@ export const hos: GameModule<HosState> = {
     p.left ||= presence === 'left';
     if (s.phase !== 'play' || s.turn !== i) return;
     s.deadline = p.absent ? Math.min(s.deadline, ctx.now + AWAY_MS) : Math.max(s.deadline, ctx.now + s.turnMs / 2);
+  },
+
+  bot(s, playerId, level, ctx) {
+    const me = s.players.findIndex((p) => p.id === playerId) as Side;
+    if (s.phase !== 'play') return null;
+    const lead = worth(s.board, me);
+    if (s.drawOffer === other(me)) return lead <= -2 || (level === 'easy' && lead <= 0) ? { type: 'draw' } : { type: 'decline' };
+    if (s.turn !== me) return null;
+    const move = hosBot(s.board, me, s.chain, level, ctx.random, (m) => (s.seen[other(me) + applyMove(s.board, m).board.join('')] ?? 0) > 0);
+    return { type: 'move', from: move.from, to: move.to };
   },
 
   view({ quiet: _q, seen: _s, offered: _o, ply: _p, ...view }): HosView { return view; },

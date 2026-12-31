@@ -1,4 +1,13 @@
 import assert from 'node:assert/strict';
+import { createECDH, randomBytes } from 'node:crypto';
+import { generate } from '../server/games/hosBot.ts';
+import { xoBot } from '../server/games/xoBot.ts';
+import { draw, nearly } from '../server/games/draw.ts';
+import { snakes } from '../server/games/snakes.ts';
+import { WORDS } from '../server/games/drawWords.ts';
+import { BOARDS, jumpsOf, squareAt, walk } from '../shared/snakes.ts';
+import { ACHIEVEMENTS, MISSIONS, SHOP } from '../shared/rewards.ts';
+import { decrypt, encrypt } from '../server/push.ts';
 import { replay } from '../shared/solo/core.ts';
 import { SOLO, SOLO_GAMES } from '../shared/solo/index.ts';
 import { LANE, RUN, runner } from '../shared/solo/runner.ts';
@@ -471,4 +480,122 @@ test('ผลไม้รวมร่าง: ลูกเหมือนกัน
     for (const b of end.balls) for (const c of end.balls) if (b !== c && b.age > 60 && c.age > 60) assert.ok(Math.hypot(b.x - c.x, b.y - c.y) > (b.r + c.r) * 0.86, 'ไม่ซ้อนกัน');
   }
   assert.equal(FRUITS.length, RADII.length);
+});
+
+// ── บอท ────────────────────────────────────────────────────────────
+
+test('บอทหมากฮอส: หาตาเดินได้ตรงกับกติกากลางทุกตำแหน่ง และระดับโหดชนะระดับง่าย', () => {
+  let seed = 7;
+  const random = (max: number) => (seed = (seed * 48271) % 2147483647) % max;
+  for (let game = 0; game < 40; game++) {
+    let board = startBoard(), side: 0 | 1 = 0, chain: number | null = null;
+    for (let ply = 0; ply < 120; ply++) {
+      const a: string[] = legalMoves(board, side, chain).map((m) => `${m.from}-${m.to}-${m.captured}`).sort();
+      const b = generate(Int8Array.from(board), side, chain ?? -1).map((m) => `${m & 63}-${(m >> 6) & 63}-${m >> 12 ? (m >> 12) - 1 : null}`).sort();
+      assert.deepEqual(b, a);
+      if (!a.length) break;
+      const all = legalMoves(board, side, chain), next = applyMove(board, all[random(all.length)]);
+      board = next.board; chain = next.chain;
+      if (chain === null) side = (1 - side) as 0 | 1;
+    }
+  }
+  let points = 0;
+  for (let game = 0; game < 4; game++) {
+    const ctx = { now: 0, random }, s = hos.create(['a', 'b'], { theme: 'cafe', seconds: 45 }, undefined, ctx), hard = s.players[game % 2].id;
+    for (let i = 0; i < 400 && s.phase === 'play'; i++) { const id = s.players[s.turn].id; hos.action(s, id, hos.bot!(s, id, id === hard ? 'hard' : 'easy', ctx), ctx); }
+    points += s.winner === null ? 0.5 : Number(s.players[s.winner].id === hard);
+  }
+  assert.ok(points >= 3, `ระดับโหดได้ ${points}/4`);
+});
+
+test('บอท XO: ปิดทางชนะ คว้าชัยเมื่อทำได้ และระดับโหดไม่แพ้คลาสสิก', () => {
+  let seed = 11;
+  const random = (max: number) => (seed = (seed * 48271) % 2147483647) % max;
+  const at = (cells: (0 | 1 | null)[], turn: 0 | 1) => xoBot({ mode: 'classic', cells, order: [], turn, players: [0, 1].map((i) => ({ id: `${i}`, score: 0, meteor: false, absent: false, left: false })) }, 'hard', random);
+  assert.deepEqual(at([0, 0, null, 1, 1, null, null, null, null], 0), { type: 'place', cell: 2 });
+  assert.deepEqual(at([0, 0, null, 1, null, null, null, null, null], 1), { type: 'place', cell: 2 });
+  for (const mode of ['classic', 'cube', 'vanish']) for (let game = 0; game < 4; game++) {
+    const ctx = { now: 0, random }, s = xo.create(['a', 'b'], { mode, theme: 'sea', target: 1, meteors: mode === 'classic' ? 'off' : 'on' }, undefined, ctx), hard = s.players[game % 2].id;
+    for (let i = 0; i < 90 && s.phase === 'play'; i++) { const id = s.players[s.turn].id; xo.action(s, id, xo.bot!(s, id, id === hard ? 'hard' : 'easy', ctx), ctx); }
+    if (mode === 'classic') assert.ok(s.winner === null || s.players[s.winner].id === hard);
+  }
+});
+
+test('แจ้งเตือน: ข้อความที่เข้ารหัสแล้วอุปกรณ์ปลายทางถอดกลับได้', () => {
+  const device = createECDH('prime256v1'), auth = randomBytes(16);
+  device.generateKeys();
+  const sealed = encrypt({ endpoint: 'https://fcm.googleapis.com/x', p256dh: device.getPublicKey().toString('base64url'), auth: auth.toString('base64url') }, 'มาเล่นกัน');
+  assert.equal(decrypt(sealed, device, auth), 'มาเล่นกัน');
+});
+
+// ── วาดรูปทายคำ และบันไดงู ─────────────────────────────────────────
+
+test('วาดรูปทายคำ: เลือกคำ วาด ใบ้ ทาย ให้แต้ม และไม่หลุดคำตอบ', () => {
+  let now = 1000;
+  const ctx = () => ({ now, random: (n: number) => Math.floor(now * 7) % n });
+  const s = draw.create(['a', 'b', 'c'], { rounds: 1, seconds: 50 }, undefined, ctx()), drawer = s.order[0], [g1, g2] = s.order.slice(1);
+  const see = (id: string | null, full = false) => draw.view(s, id, full) as any;
+  assert.ok(see(drawer).choices.length === 3 && see(g1).choices === null);
+  assert.throws(() => draw.action(s, g1, { type: 'pick', index: 0 }, ctx()), /เลือกคำ/);
+  draw.action(s, drawer, { type: 'pick', index: 1 }, ctx());
+  const word = s.word;
+  assert.ok(see(drawer).word === word && see(g1).word === null && !JSON.stringify(see(g1)).includes(word) && see(g1).mask.every((c: any) => c === null || c === ' '));
+  assert.throws(() => draw.action(s, drawer, { type: 'draw', op: { t: 'move', p: [1, 2] } }, ctx()), /วาดไม่ได้/);
+  assert.deepEqual(draw.action(s, drawer, { type: 'draw', op: { t: 'begin', c: 3, w: 1, x: 10, y: 20, z: 1 } }, ctx()), { relay: { turn: 0, op: { t: 'begin', c: 3, w: 1, x: 10, y: 20 } } });
+  draw.action(s, drawer, { type: 'draw', op: { t: 'move', p: [30, 40, 50, 60] } }, ctx());
+  for (const op of [{ t: 'move', p: [1] }, { t: 'move', p: [2000, 1] }, { t: 'begin', c: 99, w: 0, x: 0, y: 0 }, { t: 'move', p: Array(402).fill(1) }, null]) assert.throws(() => draw.action(s, drawer, { type: 'draw', op }, ctx()));
+  assert.throws(() => draw.action(s, g1, { type: 'draw', op: { t: 'clear' } }, ctx()), /ไม่ถึงตา/);
+  assert.deepEqual(see(g1, true).strokes, [{ c: 3, w: 1, p: [10, 20, 30, 40, 50, 60] }]);
+  assert.equal(see(g1).strokes, undefined);
+  assert.throws(() => draw.checkChat!(s, g1, `คำตอบคือ ${word} แน่`), /เฉลย/);
+  assert.throws(() => draw.action(s, drawer, { type: 'guess', text: word }, ctx()), /ทายไม่ได้/);
+  draw.action(s, g1, { type: 'guess', text: 'ไม่ใช่แน่' }, ctx());
+  assert.throws(() => draw.action(s, g1, { type: 'guess', text: word }, ctx()), /เร็วเกินไป/);
+  while (draw.wakeAt!(s)! < s.deadline) { now = draw.wakeAt!(s)!; draw.advance(s, ctx()); }
+  assert.equal(see(g1).mask.filter((c: any) => c && c !== ' ').length, s.hints.length);
+  now += 500;
+  draw.action(s, g1, { type: 'guess', text: ` ${word} ` }, ctx());
+  assert.ok(see(g1).word === word && see(g2).word === null && see(g2).feed.at(-1).kind === 'right' && see(g2).feed.at(-1).text === '');
+  draw.action(s, g2, { type: 'guess', text: word }, ctx());
+  assert.equal(s.phase, 'reveal');
+  const score = (id: string) => s.players.find((p) => p.id === id)!.score;
+  assert.ok(score(g1) > score(g2) && score(drawer) === 60);
+  now = s.deadline; draw.advance(s, ctx());
+  assert.ok(drawer !== see(null).drawer && s.strokes.length === 0);
+  draw.setPresence(s, see(null).drawer, 'left', ctx());
+  assert.equal(s.phase, 'reveal');
+  for (let i = 0; i < 50 && !draw.isOver(s); i++) { now = draw.wakeAt!(s)!; draw.advance(s, ctx()); }
+  assert.ok(draw.isOver(s) && draw.standings(s).length === 3);
+});
+
+test('วาดรูปทายคำ: คำใกล้เคียงและคลังคำ', () => {
+  assert.ok(nearly('ชาง', 'ช้าง') && nearly('กระตาย', 'กระต่าย') && nearly('ตุกตุก', 'ตุ๊กตุ๊ก') && !nearly('แมว', 'หมา') && !nearly('ทะเลทราย', 'ทะเล'));
+  const all = WORDS.flat();
+  assert.equal(new Set(all).size, all.length);
+  assert.ok(all.every((w) => w.length >= 2 && w.length <= 24) && WORDS.every((g) => g.length >= 60));
+});
+
+test('บันไดงู: กระดานถูกต้อง เดินคดเคี้ยว ถอยเมื่อเกิน และเล่นจนจบ', () => {
+  for (const b of BOARDS) {
+    const jumps = Object.entries(jumpsOf(b.value)).map(([a, c]) => [Number(a), c]), ends = jumps.map((j) => j[1]);
+    for (const [from, to] of jumps) assert.ok(from > 1 && from < 100 && to >= 1 && to < 100 && !(to in jumpsOf(b.value)) && squareAt(from).row !== squareAt(to).row, `${b.value} ${from}`);
+    assert.equal(new Set(ends).size, ends.length);
+  }
+  assert.deepEqual([squareAt(1), squareAt(10), squareAt(11), squareAt(100)], [{ col: 0, row: 0 }, { col: 9, row: 0 }, { col: 9, row: 1 }, { col: 0, row: 9 }]);
+  assert.deepEqual(walk(97, 6), [98, 99, 100, 99, 98, 97]);
+  let seed = 5, now = 0;
+  const ctx = () => ({ now, random: (n: number) => (seed = (seed * 48271) % 2147483647) % n });
+  for (const [count, dice] of [[2, 1], [8, 2]]) {
+    const ids = Array.from({ length: count }, (_, i) => `p${i}`), s = snakes.create(ids, { board: 'random', dice }, undefined, ctx());
+    assert.throws(() => snakes.action(s, s.players[1].id, { type: 'roll' }, ctx()), /ไม่ถึงตา/);
+    for (let i = 0; i < 20000 && s.phase !== 'done'; i++) {
+      if (s.phase === 'roll' && i % 2) snakes.action(s, s.players[s.turn].id, { type: 'roll' }, ctx()); else { now = snakes.wakeAt!(s)!; snakes.advance(s, ctx()); }
+      if (i === 40 && count === 8) snakes.setPresence(s, s.players[3].id, 'left', ctx());
+    }
+    assert.ok(s.winner && snakes.standings(s)[0].playerId === s.winner && snakes.standings(s)[0].score === 100);
+  }
+});
+
+test('รางวัล: รหัสไม่ซ้ำ และทุกช่องมีของ', () => {
+  for (const l of [ACHIEVEMENTS, SHOP, MISSIONS.flat()] as { id: string }[][]) assert.equal(new Set(l.map((x) => x.id)).size, l.length);
 });

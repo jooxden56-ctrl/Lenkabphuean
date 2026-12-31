@@ -1,5 +1,6 @@
 import { XO_MODES, XO_THEMES, layersOf, linesFor, nextToVanish, type XoMode, type XoTheme, type XoView } from '../../shared/xo.ts';
 import { UserError } from '../errors.ts';
+import { xoBot } from './xoBot.ts';
 import { rank, type EngineContext, type GameModule } from './module.ts';
 
 const TURN_MS = 25_000;
@@ -89,6 +90,7 @@ export const xo: GameModule<XoState> = {
     ],
     mode: 'turn-based',
     minPlayers: 2,
+    bots: 'skill',
     maxPlayers: 2,
     options: [
       { key: 'mode', label: 'โหมด', default: 'cube', choices: [...XO_MODES] },
@@ -153,6 +155,8 @@ export const xo: GameModule<XoState> = {
     if (s.phase !== 'play' || s.turn !== i) return;
     s.deadline = p.absent ? Math.min(s.deadline, ctx.now + AWAY_MS) : Math.max(s.deadline, ctx.now + TURN_MS / 2);
   },
+
+  bot: (s, playerId, level, ctx) => (s.phase === 'play' && s.players[s.turn].id === playerId ? xoBot(s, level, ctx.random) : null),
 
   view({ moves: _m, starter: _s, ...view }): XoView { return view; },
   isOver: (s) => s.phase === 'done',

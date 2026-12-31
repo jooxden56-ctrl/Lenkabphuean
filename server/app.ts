@@ -7,13 +7,15 @@ import { connectDb, migrate } from './db.ts';
 import { connectRedis } from './redis.ts';
 import { Sessions, sameOrigin } from './auth.ts';
 import { UserError } from './errors.ts';
+import { Push } from './push.ts';
+import { sharePage } from './share.ts';
 import { apiRoutes } from './routes/api.ts';
 import { RoomManager, type RoomTimings } from './realtime/rooms.ts';
 import { attachSockets } from './realtime/sockets.ts';
 
 const DIST = fileURLToPath(new URL('../dist/', import.meta.url));
 
-export async function startServer(config: Config, timings?: RoomTimings) {
+export async function startServer(config: Config, timings?: RoomTimings, options: { fetch?: typeof fetch } = {}) {
   const db = connectDb(config);
   const redis = connectRedis(config.redisUrl);
   await migrate(db);
@@ -32,7 +34,8 @@ export async function startServer(config: Config, timings?: RoomTimings) {
   const sessions = new Sessions(redis, config);
   const rooms = new RoomManager(io, db, redis, timings);
   await rooms.restore();
-  attachSockets(io, { db, redis, sessions, rooms });
+  const push = new Push(db, options.fetch);
+  attachSockets(io, { db, redis, sessions, rooms, push });
 
   app.use((_req, res, next) => {
     res.set({
@@ -49,10 +52,10 @@ export async function startServer(config: Config, timings?: RoomTimings) {
   });
   // ผลเกมเดี่ยวคือรายการกดทั้งรอบ จึงใหญ่กว่าคำขออื่น
   app.use('/api/solo', express.json({ limit: '256kb' }));
-  app.use('/api', express.json({ limit: '16kb' }), apiRoutes({ db, redis, sessions, rooms, io }));
+  app.use('/api', express.json({ limit: '16kb' }), apiRoutes({ db, redis, sessions, rooms, io, push, admins: config.admins }));
   app.use('/api', () => { throw new UserError('ไม่พบสิ่งที่เรียก', 404); });
   app.use(express.static(DIST, { index: false, setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
-  app.get(/.*/, (_req, res) => { res.sendFile('index.html', { root: DIST }); });
+  app.get(/.*/, async (req, res) => { res.type('html').set('Cache-Control', 'no-cache').send(await sharePage(db, DIST, req)); });
 
   app.use((err: Error & { status?: number }, _req: Request, res: Response, _next: NextFunction) => {
     // status 4xx จาก express.json เช่น JSON ผิดรูปแบบ
