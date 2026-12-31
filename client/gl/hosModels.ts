@@ -110,6 +110,41 @@ function crystalPiece(color: string, light: string, stone: string, round: boolea
   return g.at(translate(0, 0.33, 0)).sphere(0.075, glow(light), 14).end();
 }
 
+/** ชุดพิเศษจากร้าน: ขนมไทยในกระทงใบตอง ฮอสมีเทียนทอง */
+function sweetPiece(side: number, king: boolean) {
+  const g = new Geo(), leaf = { color: '#3E9A4A', gloss: 0.5 }, main = side ? { color: '#FF9CC4', gloss: 0.7 } : { color: '#FFC02E', gloss: 0.7 }, light = side ? '#FFE3EF' : '#FFE79A';
+  g.lathe([[0, 0], [0.33, 0], [0.4, 0.07], [0.42, 0.13], [0.39, 0.13], [0.34, 0.05], [0, 0.05]], leaf, 28);
+  around(4, (a) => { g.at(rotate('y', a), translate(0.38, 0.1, 0), scale(0.3, 1.2, 1)).sphere(0.1, { color: '#57B955', gloss: 0.5 }, 9).end(); g.at(rotate('y', a), translate(0.415, 0.12, 0)).sphere(0.018, gold(), 7).end(); });
+  if (side) for (let k = 0; k < 3; k++) around(5 + (2 - k) * 2, (a) => { g.at(rotate('y', a + k * 0.4)); petal(g, k & 1 ? { color: light, gloss: 0.6 } : main, 0.03, 0.31 - k * 0.09, 0.05 + k * 0.02, 0.16 + k * 0.055, 0.12 - k * 0.018, -0.02, 0.5); g.end(); });
+  else { g.at(translate(0, 0.05, 0)).lathe([[0, 0], [0.27, 0], [0.31, 0.07], [0.27, 0.16], [0.16, 0.2], [0, 0.21]], main, 24).end(); around(8, (a) => g.at(rotate('y', a), translate(0.2, 0.14, 0), rotate('z', -0.55), scale(1, 0.55, 0.6)).sphere(0.12, main, 10).end()); }
+  g.at(translate(0, 0.275, 0), scale(1, 0.6, 1)).sphere(0.075, gold('#FFE9A8'), 12).end();
+  if (!king) return g;
+  g.at(translate(0, 0.27, 0)); g.lathe([[0, 0], [0.24, 0], [0.27, 0.05], [0.24, 0.12], [0, 0.14]], { color: light, gloss: 0.6 }, 22);
+  around(8, (a) => g.at(rotate('y', a), translate(0.23, 0.08, 0)).sphere(0.05, main, 9).end());
+  g.at(translate(0, 0.13, 0)).lathe([[0.06, 0], [0.05, 0.04], [0.045, 0.3], [0, 0.31]], gold(), 12).end(); g.at(translate(0, 0.44, 0)).lathe([[0, 0], [0.045, 0.05], [0.035, 0.11], [0, 0.2]], glow('#FFD36B'), 10).end();
+  around(6, (a) => { g.at(rotate('y', a), translate(0.14, 0.12, 0), rotate('z', -0.25), rotate('y', Math.PI / 2)); kranok(g, 0.2, 0.02, gold('#FFD777')); g.end(); });
+  return g.end();
+}
+/** ดวงดาว: ดาวเสาร์กับโลก ฮอสมีมงกุฎและดวงจันทร์บริวาร */
+function planetPiece(side: number, king: boolean) {
+  const g = new Geo();
+  g.lathe([[0, 0], [0.38, 0], [0.41, 0.03], [0.41, 0.07], [0.33, 0.1], [0.2, 0.11], [0, 0.11]], { color: '#20234F', gloss: 1 }, 32);
+  g.at(translate(0, 0.075, 0)).torus(0.36, 0.013, glow(side ? '#5AC8FF' : '#FFB04A'), 36).end();
+  around(10, (a, i) => g.at(rotate('y', a), translate(0.29, 0.105, 0)).sphere(0.012 + (i % 3) * 0.005, glow('#FFFFFF'), 5).end());
+  const y = king ? 0.36 : 0.28, r = king ? 0.245 : 0.2;
+  g.at(translate(0, y, 0), rotate('z', 0.35));
+  if (side) { g.sphere(r, { color: '#2F74E8', gloss: 0.9 }, 26); const rnd = seeded(8); for (let i = 0; i < 22; i++) { const a = rnd() * 6.28, b = 0.4 + rnd() * 2.3; g.at(rotate('y', a), rotate('z', b), translate(0, r * 0.94, 0), scale(1, 0.32, 0.7 + rnd() * 0.6)).sphere(r * (0.16 + rnd() * 0.2), { color: i % 4 ? '#4FC26A' : '#F4FAFF', gloss: 0.4 }, 9).end(); } g.at(rotate('x', 0.4)).torus(r * 1.45, 0.012, glow('#9CE4FF'), 40).end(); }
+  else { g.sphere(r, { color: '#F0924B', gloss: 0.5, finish: 'marble' }, 26); for (const [k, c] of [[-0.45, '#FFD9A0'], [0.1, '#D96B2E'], [0.5, '#FFE3B8']] as const) g.at(translate(0, r * k, 0), scale(1, 0.35, 1)).torus(r * Math.sqrt(1 - k * k) * 0.97, 0.022, { color: c, gloss: 0.4 }, 30).end(); for (const [R, c] of [[1.45, '#FFE0A8'], [1.68, '#D9A06A']] as const) g.at(scale(1, 0.18, 1)).torus(r * R, 0.03, { color: c, gloss: 0.7 }, 44).end(); }
+  g.end();
+  if (!king) return g;
+  g.at(translate(0, y + r - 0.02, 0)); g.lathe([[0.13, 0], [0.15, 0.03], [0.14, 0.07]], gold(), 20); around(6, (a) => { g.at(rotate('y', a), translate(0.142, 0.05, 0)).cone(0.035, 0.17, gold(), 7).end(); g.at(rotate('y', a), translate(0.142, 0.23, 0)).sphere(0.024, glow(side ? '#9CE4FF' : '#FFD36B'), 7).end(); }); g.end();
+  for (const [a, h] of [[0.6, 0.5], [3.4, 0.28]]) g.at(rotate('y', a), translate(0.37, h, 0)).sphere(0.05, { color: '#E6EAF5', gloss: 0.4, finish: 'marble' }, 12).end();
+  return g;
+}
+const SKINS: Record<string, (side: number, king: boolean) => Geo> = { 'hos-sweet': sweetPiece, 'hos-planet': planetPiece };
+/** หมากของฝ่ายนี้ ใส่ชุดจากร้านถ้ามี */
+export function pieceGeo(set: PieceSet, side: 0 | 1, king: boolean, skin?: string) { return skin && SKINS[skin] ? SKINS[skin](side, king) : (king ? set.king : set.man)[side]; }
+
 export interface PieceSet { man: [Geo, Geo]; king: [Geo, Geo]; spark: [string, string] }
 const pair = <T extends unknown[]>(make: (...args: [...T, boolean]) => Geo, a: T, b: T, spark: [string, string]): PieceSet =>
   ({ man: [make(...a, false), make(...b, false)], king: [make(...a, true), make(...b, true)], spark });

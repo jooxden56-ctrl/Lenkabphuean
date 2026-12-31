@@ -1,6 +1,6 @@
 import { isKing, legalMoves, sideOf, type HosTheme, type HosView, type Side } from '../../shared/hos.ts';
 import { Geo, chain, cross, normalize, perspective, rgb, rotate, scale, sub, translate, type Mat4, type Vec3 } from './geo.ts';
-import { BOARDS, MOVERS, PIECES, PROPS, glassCup } from './hosModels.ts';
+import { BOARDS, MOVERS, PIECES, PROPS, glassCup, pieceGeo } from './hosModels.ts';
 import { Renderer, type Item, type Look, type Mesh } from './renderer.ts';
 import { clamp, easeOut, seeded } from './sculpt.ts';
 
@@ -47,7 +47,7 @@ export class HosScene {
   selected: number | null = null;
   hover: number | null = null;
 
-  constructor(canvas: HTMLCanvasElement, kind: HosTheme, onSound: (s: HosSound) => void) {
+  constructor(canvas: HTMLCanvasElement, kind: HosTheme, skins: (string | undefined)[], onSound: (s: HosSound) => void) {
     this.kind = kind;
     this.onSound = onSound;
     const r = this.r = new Renderer(canvas, LOOKS[kind].look), board = new Geo(), set = PIECES[kind]();
@@ -55,8 +55,8 @@ export class HosScene {
     // รางวางตัวที่ถูกกิน
     if (kind !== 'cafe') for (const s of [1, -1]) board.at(translate(0, -0.3, s * TRAY)).box(8.5, 0.3, 1.02, kind === 'royal' ? { color: '#D99A2E', gloss: 1, finish: 'metal' } : { color: '#5E7F86', gloss: 0.4, finish: 'marble' }, 0.1, 2).end();
     this.board = r.upload(board);
-    this.men = set.man.map((g) => r.upload(g));
-    this.kings = set.king.map((g) => r.upload(g));
+    this.men = ([0, 1] as const).map((s) => r.upload(pieceGeo(set, s, false, skins[s])));
+    this.kings = ([0, 1] as const).map((s) => r.upload(pieceGeo(set, s, true, skins[s])));
     this.spark = [rgb(set.spark[0]), rgb(set.spark[1])];
     this.halo = r.upload(new Geo().halo());
     this.disc = r.upload(new Geo().at(rotate('x', -Math.PI / 2)).halo().end());

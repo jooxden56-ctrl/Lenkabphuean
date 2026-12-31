@@ -3,7 +3,7 @@ import { LANE, STUMBLE_TICKS, ZONE, type ObstacleKind, type PowerKind, type Runn
 import { Geo, chain, perspective, rgb, rotate, scale, translate, type Mat4, type Vec3 } from '../gl/geo.ts';
 import { Renderer, type Item, type Mesh, type Tone } from '../gl/renderer.ts';
 import { Sparks, billboard, clamp, easeOut, mix, mix3 } from '../gl/sculpt.ts';
-import { CHUNK, CHUNKS, boy, coinGeo, gate, obstacleGeo, powerGeos, yaksha, type Rig } from './runnerModels.ts';
+import { CHUNK, CHUNKS, coinGeo, gate, hero, obstacleGeo, powerGeos, yaksha, type Rig } from './runnerModels.ts';
 import type { SoloFrame, SoloScene } from './scene.ts';
 
 export type RunnerSound = 'jump' | 'land' | 'slide' | 'dodge' | 'coin' | 'power' | 'smash' | 'stumble' | 'crash' | 'zone';
@@ -39,12 +39,12 @@ export class RunnerScene implements SoloScene<RunnerState> {
   private lastZone = 0;
   private watcher: ResizeObserver;
 
-  constructor(canvas: HTMLCanvasElement, tint: string, onSound: (s: RunnerSound) => void) {
+  constructor(canvas: HTMLCanvasElement, tint: string, outfit: string | undefined, onSound: (s: RunnerSound) => void) {
     this.tint = rgb(tint);
     this.onSound = onSound;
     const r = this.r = new Renderer(canvas, { scenic: 8, top: '#2E8BFF', horizon: '#D9F0FF', skyLight: '#BFDCFF', groundLight: '#A89878', fog: [70, 150], sun: [-0.55, 0.95, 0.5] });
     const rig = (g: Rig): RigMesh => ({ rig: g, body: r.upload(g.body), arm: r.upload(g.arm), thigh: r.upload(g.thigh), shin: r.upload(g.shin) });
-    this.hero = rig(boy());
+    this.hero = rig(hero(outfit));
     this.giant = rig(yaksha());
     this.coin = r.upload(coinGeo());
     this.powers = { magnet: r.upload(powerGeos.magnet()), shield: r.upload(powerGeos.shield()), double: r.upload(powerGeos.double()) };

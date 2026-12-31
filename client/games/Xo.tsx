@@ -120,7 +120,7 @@ export function XoGame({ players, meId }: GameProps) {
           const u = person(i), on = view.phase === 'play' && view.turn === i;
           return (
             <div key={p.id} className={`xo-side ${on ? 'on' : ''} ${p.absent || p.left ? 'away' : ''}`}>
-              <span className="xo-ring" style={{ '--t': on ? left : 0, '--c': left < 0.25 ? '#FF5B6B' : PLAYER_COLORS[u?.color ?? 0] } as CSSProperties}>{u && <Avatar avatar={u.user.avatar} color={u.color} size={46} />}</span>
+              <span className="xo-ring" style={{ '--t': on ? left : 0, '--c': left < 0.25 ? '#FF5B6B' : PLAYER_COLORS[u?.color ?? 0] } as CSSProperties}>{u && <Avatar avatar={u.user.avatar} frame={u.user.look.frame} color={u.color} size={46} />}</span>
               <div><b>{name(i)}</b><span className="xo-pips" aria-label={`ชนะ ${p.score} จาก ${view.target}`}><Mark who={i as 0 | 1} />{Array.from({ length: view.target }, (_, k) => <i key={k} className={k < p.score ? 'full' : ''} />)}</span></div>
             </div>
           );

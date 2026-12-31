@@ -118,6 +118,7 @@ export function RacingGame({ players, meId }: GameProps) {
       error.x *= fade; error.y *= fade; error.angle *= fade;
 
       const colors = new Map(roster.current.map((p) => [p.user.id, PLAYER_COLORS[p.color]]));
+      const skins = new Map(roster.current.map((p) => [p.user.id, p.user.look.kart]));
       const poses = view.cars.filter((x) => !x.left).flatMap((x) => {
         const ahead = driving ? acc / 1000 : 0;
         const pose = x.id === meId && mine
@@ -131,7 +132,7 @@ export function RacingGame({ players, meId }: GameProps) {
         const steer = Math.max(-1, Math.min(1, old.steer * 0.8 + (rate / 2) * 0.2));
         turning.set(car.id, { angle: pose.angle, steer });
         const own = car.id === meId && mine ? mine : car;
-        return { id: car.id, ...pose, steer, boosting: boost, color: colors.get(car.id) ?? '#999999', speed: own.vx * Math.cos(pose.angle) + own.vy * Math.sin(pose.angle) };
+        return { id: car.id, ...pose, steer, boosting: boost, color: colors.get(car.id) ?? '#999999', skin: skins.get(car.id), speed: own.vx * Math.cos(pose.angle) + own.vy * Math.sin(pose.angle) };
       });
       scene.current?.render(cars, meId, dt, t);
       cars.forEach((car, i) => {

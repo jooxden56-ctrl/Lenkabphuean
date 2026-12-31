@@ -34,7 +34,7 @@ export function HistoryPage() {
                   <b className={mine.ratingAfter >= mine.ratingBefore ? 'up' : 'down'}>{signed(mine.ratingAfter - mine.ratingBefore)}</b>
                 </summary>
                 <ol>{m.players.map((p) => (
-                  <li key={p.playerId}><span className="place">{p.placement}</span><Avatar avatar={p.user.avatar} size={30} /><b>{p.user.displayName}</b><span>{p.detail}</span><span>{signed(p.ratingAfter - p.ratingBefore)}</span></li>
+                  <li key={p.playerId}><span className="place">{p.placement}</span><Avatar avatar={p.user.avatar} frame={p.user.look.frame} size={30} /><b>{p.user.displayName}</b><span>{p.detail}</span><span>{signed(p.ratingAfter - p.ratingBefore)}</span></li>
                 ))}</ol>
               </details>
             </li>

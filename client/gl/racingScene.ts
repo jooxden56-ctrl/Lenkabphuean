@@ -2,7 +2,9 @@ import type { Track } from '../../shared/racing.ts';
 import { Geo, chain, perspective, rgb, rotate, scale, translate, type Mat4, type Vec3 } from './geo.ts';
 import { Renderer, type Item, type Look, type Mesh } from './renderer.ts';
 
-export interface CarPose { id: string; x: number; y: number; angle: number; speed: number; steer: number; boosting: boolean; color: string }
+import { around, gold, kranok } from './sculpt.ts';
+
+export interface CarPose { skin?: string; id: string; x: number; y: number; angle: number; speed: number; steer: number; boosting: boolean; color: string }
 
 interface Theme { look: Look; ground: string; groundAlt: string; hill: string; hillFar: string; road: string }
 const THEMES: Record<Track['prop'], Theme> = {
@@ -123,8 +125,9 @@ function worldGeo(track: Track, theme: Theme) {
 }
 
 /** รถหันไปทาง +x ความยาวราว 44 หน่วยเท่ากับตัวชนในฟิสิกส์ */
-function kartGeo() {
-  const g = new Geo(), body = { color: '#FFFFFF', tint: true, gloss: 1 }, dark = { color: '#23264D', gloss: 0.7 }, white = { color: '#F7F8FF', gloss: 0.7 }, metal = { color: '#B9C3E6', gloss: 1 };
+export function kartGeo(skin = '') {
+  const mine = { color: '#FFFFFF', tint: true, gloss: 1 }, royal = skin === 'kart-gold', neon = skin === 'kart-neon', tuk = skin === 'kart-tuktuk';
+  const g = new Geo(), body = royal ? gold('#F0B53A') : neon ? { color: '#1B1E40', gloss: 1 } : mine, dark = { color: '#23264D', gloss: 0.7 }, white = royal ? { color: '#A3142A', gloss: 1 } : neon ? { color: '#3CF2FF', glow: true } : tuk ? { color: '#FFC928', gloss: 1 } : { color: '#F7F8FF', gloss: 0.7 }, metal = { color: '#B9C3E6', gloss: 1 };
   g.at(translate(0, 7, 0)).box(38, 5, 17, body, 2.2, 3).end();
   g.at(translate(14, 9.5, 0), rotate('z', -0.16)).box(17, 6, 14, body, 2.6, 3).end();
   for (const s of [1, -1]) g.at(translate(-2, 8.5, s * 10.5)).box(15, 6.5, 6, body, 2.6, 3).end();
@@ -139,13 +142,28 @@ function kartGeo() {
   g.at(translate(-4.5, 9, 0)).lathe([[0, 0], [5.4, 1], [6, 5], [5, 10], [3, 13], [0, 13.6]], suit, 14).end();
   for (const s of [1, -1]) { g.at(translate(-3, 18.5, s * 5), rotate('z', -1.95), rotate('x', s * 0.12)).cylinder(1.8, 10, suit, 1.6, 8).end(); g.at(translate(6, 15.3, s * 3.8)).sphere(2.1, { color: '#23264D' }, 8).end(); }
   g.at(translate(-3.5, 28.5, 0));
-  g.sphere(8.2, body, 22);
+  g.sphere(8.2, mine, 22);
   g.at(rotate('x', Math.PI / 2)).torus(8.1, 0.9, white, 24).end();
   g.at(translate(1.7, -0.6, 0), scale(1, 0.62, 0.92)).sphere(7.6, { color: '#1B1D3A', gloss: 1 }, 18).end();
   g.end();
+  if (tuk) { // หลังคาตุ๊กตุ๊ก
+    for (const x of [-17, 11]) for (const s of [1, -1]) g.at(translate(x, 9, s * 9.5)).cylinder(0.8, 34, { color: '#D7DCE6', gloss: 1, finish: 'metal' }, 0.2, 8).end();
+    g.at(translate(-3, 44, 0)).box(36, 3, 24, white, 1.4, 3).end().at(translate(-3, 46, 0)).box(30, 2, 19, mine, 0.9, 2).end();
+    g.at(translate(14.5, 44.6, 0)).box(2.4, 4, 13, { color: '#FFE9A0', glow: true }, 0.8, 1).end();
+    for (const s of [1, -1]) for (let k = 0; k < 6; k++) g.at(translate(-17 + k * 5.6, 41.6, s * 12)).sphere(1.1, { color: k & 1 ? '#FF4F6D' : '#5AF0A0', glow: true }, 7).end();
+  }
+  if (royal) {
+    for (const s of [1, -1]) for (let k = 0; k < 4; k++) { g.at(translate(12 - k * 8, 11, s * 11.5), rotate('y', s > 0 ? 0 : Math.PI)); kranok(g, 9, 1.2, gold('#FFD777')); g.end(); }
+    g.at(translate(26, 7, 0), rotate('y', Math.PI / 2)); kranok(g, 17, 2, gold('#FFD777')); g.end();
+    g.at(translate(-19, 17, 0)).lathe([[2.4, 0], [3.4, 3], [2.6, 6], [3, 8], [1.4, 13], [1.8, 15], [0.5, 23], [0, 27]], gold(), 14).end();
+    around(8, (a) => g.at(translate(-3.5, 34.5, 0), rotate('y', a), translate(6, 0, 0)).cone(1.4, 5, gold(), 7).end());
+  }
+  if (neon) {
+    for (const s of [1, -1]) { g.at(translate(0, 5, s * 14)).box(34, 1, 1, { color: '#FF4BE1', glow: true }, 0.3, 1).end(); g.at(translate(14, 13.4, s * 5), rotate('z', -0.16)).box(15, 0.7, 1, { color: '#3CF2FF', glow: true }, 0.2, 1).end(); g.at(translate(-19, 24, s * 11), rotate('x', s * -0.35)).box(9, 11, 1.2, { color: '#1B1E40', gloss: 1 }, 0.5, 1).at(translate(0, 5.6, 0)).box(9, 0.8, 1.4, { color: '#FF4BE1', glow: true }, 0.3, 1).end().end(); }
+  }
   return g;
 }
-function wheelGeo() {
+export function wheelGeo() {
   // เพลาอยู่ตามแกน z
   const g = new Geo().at(rotate('x', Math.PI / 2), translate(0, -3, 0)).cylinder(6.2, 6, { color: '#23264D', gloss: 0.5 }, 1.6, 20);
   g.at(translate(0, -0.3, 0)).cylinder(3.6, 6.6, { color: '#E3E9FF', gloss: 1 }, 0.5, 14).end();
@@ -156,7 +174,7 @@ const flameGeo = () => new Geo().at(rotate('z', Math.PI / 2)).cone(3.4, 20, { co
 
 export class RacingScene {
   private r: Renderer;
-  private world: Mesh; private kart: Mesh; private wheel: Mesh; private flame: Mesh;
+  private world: Mesh; private karts = new Map<string, Mesh>(); private wheel: Mesh; private flame: Mesh;
   private yaw: number | null = null;
   private spin = new Map<string, { angle: number; steer: number }>();
   private wide = 0;
@@ -166,10 +184,10 @@ export class RacingScene {
     const theme = THEMES[track.prop];
     this.r = new Renderer(canvas, theme.look);
     this.world = this.r.upload(worldGeo(track, theme));
-    this.kart = this.r.upload(kartGeo());
     this.wheel = this.r.upload(wheelGeo());
     this.flame = this.r.upload(flameGeo());
   }
+  private kart(skin = '') { let m = this.karts.get(skin); if (!m) this.karts.set(skin, m = this.r.upload(kartGeo(skin))); return m; }
   resize(w: number, h: number) { this.r.resize(w, h, 2.2e6); }
 
   render(cars: CarPose[], focusId: string, dt: number, t: number) {
@@ -192,7 +210,7 @@ export class RacingScene {
       this.spin.set(c.id, s);
       const base: Mat4 = chain(translate(c.x, 0, c.y), rotate('y', -c.angle)), tint = rgb(c.color);
       const lean = chain(base, translate(0, Math.sin(t / 45 + c.x) * Math.min(1, c.speed / 200) * 0.25, 0), rotate('x', s.steer * 0.05));
-      items.push({ mesh: this.kart, model: lean, tint });
+      items.push({ mesh: this.kart(c.skin), model: lean, tint });
       for (const [x, z, front] of [[14.5, 12.5, 1], [14.5, -12.5, 1], [-13.5, 12.5, 0], [-13.5, -12.5, 0]]) {
         items.push({ mesh: this.wheel, model: chain(base, translate(x, front ? 5.6 : 6.2, z), rotate('y', front ? -s.steer * 0.42 : 0), rotate('z', s.angle), scale(front ? 0.9 : 1)) });
       }

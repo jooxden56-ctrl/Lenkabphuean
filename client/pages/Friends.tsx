@@ -23,7 +23,7 @@ function Conversation({ friend }: { friend: Friend }) {
     <section className="conversation">
       <header>
         <button className="btn btn-quiet back" onClick={() => go('/friends')}>กลับ</button>
-        <Avatar avatar={friend.user.avatar} size={40} />
+        <Avatar avatar={friend.user.avatar} frame={friend.user.look.frame} size={40} />
         <Link to={`/u/${friend.user.username}`}><b>{friend.user.displayName}</b></Link>
         <Button kind="quiet" onClick={async () => {
           if (!confirm(`ลบ ${friend.user.displayName} ออกจากเพื่อนไหม`)) return;
@@ -71,7 +71,7 @@ export function FriendsPage({ openId }: { openId?: string }) {
         {incoming.length > 0 && <h2>ขอเป็นเพื่อนกับคุณ</h2>}
         {incoming.map((f) => (
           <div className="friend" key={f.user.id}>
-            <Avatar avatar={f.user.avatar} size={44} /><div><b>{f.user.displayName}</b><span>@{f.user.username}</span></div>
+            <Avatar avatar={f.user.avatar} frame={f.user.look.frame} size={44} /><div><b>{f.user.displayName}</b><span>@{f.user.username}</span></div>
             <Button kind="main" onClick={() => api('POST', `/friends/${f.user.id}/accept`).then(refreshFriends)}>ตอบรับ</Button>
             <Button kind="quiet" onClick={() => remove(f)}>ปฏิเสธ</Button>
           </div>
@@ -80,7 +80,7 @@ export function FriendsPage({ openId }: { openId?: string }) {
         {accepted.map((f) => (
           <div className={f.user.id === openId ? 'friend on' : 'friend'} key={f.user.id}>
             <Link to={`/friends/${f.user.id}`} className="friend-open">
-              <span className={f.online ? 'presence online' : 'presence'}><Avatar avatar={f.user.avatar} size={44} /></span>
+              <span className={f.online ? 'presence online' : 'presence'}><Avatar avatar={f.user.avatar} frame={f.user.look.frame} size={44} /></span>
               <div><b>{f.user.displayName}</b><span>{f.room ? `กำลังเล่น ${games.find((g) => g.id === f.room!.gameId)?.name}` : f.online ? 'ออนไลน์' : 'ออฟไลน์'}</span></div>
               {f.unread > 0 && <i className="dot">{f.unread}</i>}
             </Link>
@@ -90,7 +90,7 @@ export function FriendsPage({ openId }: { openId?: string }) {
         {outgoing.length > 0 && <h2>รอตอบรับ</h2>}
         {outgoing.map((f) => (
           <div className="friend" key={f.user.id}>
-            <Avatar avatar={f.user.avatar} size={44} /><div><b>{f.user.displayName}</b><span>@{f.user.username}</span></div>
+            <Avatar avatar={f.user.avatar} frame={f.user.look.frame} size={44} /><div><b>{f.user.displayName}</b><span>@{f.user.username}</span></div>
             <Button kind="quiet" onClick={() => remove(f)}>ยกเลิกคำขอ</Button>
           </div>
         ))}

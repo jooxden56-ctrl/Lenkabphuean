@@ -1,1 +1,10 @@
-{ "name": "Lenkabphuean", "short_name": "Lenkabphuean", "lang": "th", "start_url": "/", "display": "standalone", "background_color": "#14124A", "theme_color": "#14124A", "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
+{
+  "id": "/", "name": "Lenkabphuean เล่นกับเพื่อน", "short_name": "Lenkabphuean", "description": "เกมเล่นกับเพื่อนแบบเรียลไทม์ 2–8 คน", "lang": "th",
+  "start_url": "/", "scope": "/", "display": "standalone", "background_color": "#3A2BD0", "theme_color": "#14124A", "categories": ["games"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [{ "name": "ด่านประจำวัน", "url": "/daily" }, { "name": "เพื่อน", "url": "/friends" }]
+}

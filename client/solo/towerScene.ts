@@ -2,7 +2,7 @@ import { START_SIZE, sliding, type Floor, type TowerState } from '../../shared/s
 import { DT } from '../../shared/solo/core.ts';
 import { Geo, chain, perspective, rgb, rotate, scale, translate, type Paint, type Vec3 } from '../gl/geo.ts';
 import { Renderer, type Item, type Mesh, type Tone } from '../gl/renderer.ts';
-import { Sparks, TAU, around, billboard, clamp, easeOut, glow, gold, kranok, lacquer, marble, matte, mix, mix3, seeded, wood } from '../gl/sculpt.ts';
+import { Sparks, jade, TAU, around, billboard, clamp, easeOut, glow, gold, kranok, lacquer, marble, matte, mix, mix3, seeded, wood } from '../gl/sculpt.ts';
 import type { SoloFrame, SoloScene } from './scene.ts';
 
 export type TowerSound = 'place' | 'perfect' | 'miss' | 'stage';
@@ -12,8 +12,44 @@ export const STAGES = ['เรือนไม้ริมคลอง', 'ตึ�
 const STAGE = 10;
 const stageOf = (n: number) => Math.min(STAGES.length - 1, Math.floor((n - 1) / STAGE));
 
+/** ธีมจากร้าน: เค้กวันเกิด */
+function cakeFloor(n: number, w: number, d: number, plain: boolean) {
+  const g = new Geo(), rnd = seeded(n * 53 + 3), h = H, sponge = ['#8A4A2A', '#F2C98A', '#E88AA8', '#7FB87A'][n % 4], cream = ['#FFF4E0', '#FFD6E6', '#FFFFFF', '#FFE9A8'][(n >> 1) % 4];
+  g.at(translate(0, -0.12, 0)).box(w, h - 0.34, d, matte(sponge, 0.1), 0.06, 2).end();
+  g.at(translate(0, -0.14, 0)).box(w + 0.03, 0.12, d + 0.03, matte(cream, 0.5), 0.05, 2).end();
+  g.at(translate(0, h / 2 - 0.17, 0)).box(w + 0.08, 0.26, d + 0.08, matte(cream, 0.7), 0.1, 3).end();
+  if (plain) return g;
+  for (const [a, b, r] of [[w, d, 0], [d, w, Math.PI / 2], [w, d, Math.PI], [d, w, -Math.PI / 2]]) {
+    g.at(rotate('y', r)); const m = Math.max(1, Math.round(a / 0.34));
+    for (let i = 0; i < m; i++) { const x = ((i + 0.5) / m - 0.5) * a, L = 0.12 + rnd() * 0.3; g.at(translate(x, h / 2 - 0.24 - L, b / 2 + 0.01)).lathe([[0, -0.07], [0.06, -0.05], [0.075, 0.02], [0.06, L]], matte(cream, 0.7), 9).end(); if (n % 3 === 0 && i % 2 === 0) g.at(translate(x, -0.4, b / 2 + 0.03)).sphere(0.07, lacquer(['#E5354A', '#FFC928', '#5AC8FF', '#8FD65C'][Math.floor(rnd() * 4)]), 8).end(); }
+    if (n % 2) for (let i = 0; i < m; i++) g.at(translate(((i + 0.5) / m - 0.5) * a, -h / 2 + 0.07, b / 2 + 0.02)).sphere(0.1, matte('#FFFFFF', 0.6), 8).end();
+    g.end();
+  }
+  for (const x of [-1, 1]) for (const z of [-1, 1]) if (w > 0.8 && d > 0.8) { g.at(translate(x * (w / 2 - 0.2), h / 2 - 0.05, z * (d / 2 - 0.2)));
+    if (n % 5 === 0) g.cylinder(0.04, 0.4, matte(['#FF6FB5', '#5AC8FF', '#FFC928'][n % 3], 0.6), 0.01, 8).at(translate(0, 0.42, 0)).lathe([[0, 0], [0.04, 0.05], [0, 0.17]], glow('#FFC247'), 8).end();
+    else g.at(rotate('x', Math.PI)).cone(0.12, 0.2, lacquer('#E5354A'), 12).end().at(translate(0, 0.02, 0)).star(0.12, 0.02, matte('#4FA84E')).end(); g.end(); }
+  return g;
+}
+/** ธีมจากร้าน: ปราสาทน้ำแข็ง */
+function iceFloor(n: number, w: number, d: number, plain: boolean) {
+  const g = new Geo(), rnd = seeded(n * 37 + 9), h = H, ice = jade(['#7CC8F5', '#9ADCF8', '#6FB0F0'][n % 3]), snow = matte('#FFFFFF', 0.5);
+  g.box(w, h - 0.1, d, ice, 0.07, 2);
+  g.at(translate(0, h / 2 - 0.1, 0)).box(w + 0.1, 0.16, d + 0.1, snow, 0.07, 3).end();
+  if (plain) return g;
+  for (const [a, b, r] of [[w, d, 0], [d, w, Math.PI / 2], [w, d, Math.PI], [d, w, -Math.PI / 2]]) {
+    g.at(rotate('y', r)); const m = Math.max(1, Math.round(a / 0.9)), step = a / m;
+    for (let i = 0; i < m && a > 0.5; i++) { g.at(translate((i + 0.5) * step - a / 2, -0.08, b / 2)); if (n % 2) { g.box(0.34, 0.5, 0.06, rnd() > 0.45 ? glow('#D8F6FF') : { color: '#2A5AA8', gloss: 1 }, 0.02, 1); g.at(translate(0, 0.25, 0), rotate('x', Math.PI / 2)).cylinder(0.17, 0.035, glow('#EAFBFF'), 0.005, 14).end(); } else g.at(rotate('x', Math.PI / 2)).star(0.24, 0.02, snow).end(); g.end(); }
+    for (let i = 0; i < Math.round(a / 0.26); i++) g.at(translate((rnd() - 0.5) * a, h / 2 - 0.16, b / 2 + 0.03), rotate('x', Math.PI)).cone(0.05, 0.14 + rnd() * 0.34, { color: '#DDF6FF', gloss: 1 }, 6).end();
+    g.end();
+  }
+  if (w > 0.7 && d > 0.7) for (const x of [-1, 1]) for (const z of [-1, 1]) g.at(translate(x * w / 2, -h / 2, z * d / 2)).lathe([[0.13, 0], [0.13, h - 0.05], [0.18, h], [0.15, h + 0.06]], snow, 8).end();
+  return g;
+}
+
 /** หนึ่งชั้น กว้าง w ลึก d จุดกลางอยู่ที่ศูนย์ จำนวนหน้าต่างเปลี่ยนตามความกว้างจริง ลายจึงไม่ยืด */
-function floorGeo(n: number, w: number, d: number, plain = false) {
+export function floorGeo(theme: string | undefined, n: number, w: number, d: number, plain = false) {
+  if (theme === 'tower-cake') return cakeFloor(n, w, d, plain);
+  if (theme === 'tower-ice') return iceFloor(n, w, d, plain);
   const g = new Geo(), k = stageOf(n), rnd = seeded(n * 91 + 7), h = H;
   const walls = [
     ['#B5764A', '#A5673E', '#C48858'], ['#F2B84B', '#EF7F6B', '#7CC6B8', '#F5E3C0', '#8FB4E8'], ['#A3142A', '#8F1527'], ['#2E6FB0', '#2A83A8', '#3A5FB8'], ['#F4F7F2', '#E6F0E6'], ['#DDE4F2', '#C9D3EA'],
@@ -120,12 +156,14 @@ export class TowerScene implements SoloScene<TowerState> {
   private falling: { mesh: Mesh; p: Vec3; v: Vec3; spin: Vec3; a: number; life: number }[] = [];
   private rings: { p: Vec3; w: number; d: number; start: number; color: Vec3 }[] = [];
   private sparks = new Sparks();
+  private theme?: string;
   private time = 0; private height = 0; private yaw = Math.PI / 4; private pull = 0; private squash = 0; private center: [number, number] = [0, 0];
   private onSound: (s: TowerSound, n: number) => void;
   private watcher: ResizeObserver;
 
-  constructor(canvas: HTMLCanvasElement, onSound: (s: TowerSound, n: number) => void) {
+  constructor(canvas: HTMLCanvasElement, theme: string | undefined, onSound: (s: TowerSound, n: number) => void) {
     this.onSound = onSound;
+    this.theme = theme;
     const r = this.r = new Renderer(canvas, { scenic: 9, top: '#3F9BFF', horizon: '#D6F0FF', skyLight: '#C4DEFF', groundLight: '#9FB07A', fog: [60, 190], sun: [0.75, 0.9, 0.35] });
     this.ground = r.upload(groundGeo());
     this.cloud = r.upload(cloudGeo()); this.balloon = r.upload(balloonGeo()); this.bird = r.upload(birdGeo()); this.wing = r.upload(wingGeo()); this.planet = r.upload(planetGeo()); this.rocket = r.upload(rocketGeo());
@@ -148,7 +186,7 @@ export class TowerScene implements SoloScene<TowerState> {
     this.r.adapt(dt);
     const now = (this.time += dt) / 1000, sec = dt / 1000, n = s.floors.length;
     if (n < this.floors.length || (n === 1 && this.built.length > 1)) this.reset();
-    for (let i = this.built.length; i < n; i++) { const f = s.floors[i]; this.built.push(this.r.upload(floorGeo(i, f.w, f.d))); }
+    for (let i = this.built.length; i < n; i++) { const f = s.floors[i]; this.built.push(this.r.upload(floorGeo(this.theme, i, f.w, f.d))); }
     const events = s.events, before = this.floors;
     for (const e of events) this.react(e.type, e.n ?? 0, s, before);
     this.floors = s.floors.slice();
@@ -175,7 +213,7 @@ export class TowerScene implements SoloScene<TowerState> {
     for (let k = lowest; k < n; k++) { const f = s.floors[k], m = this.built[k]; if (m) items.push({ mesh: m, model: chain(translate(f.x, k * H, f.z), k === n - 1 ? scale(1 + this.squash * 0.05, 1 - this.squash * 0.16, 1 + this.squash * 0.05) : translate(0, 0, 0)) }); }
     if (!s.over) {
       const c = sliding(s, phase === 'play' ? extra : 0), key = `${n}:${top.w.toFixed(3)}:${top.d.toFixed(3)}`;
-      if (this.current?.key !== key) { if (this.current) this.r.remove(this.current.mesh); this.current = { mesh: this.r.upload(floorGeo(n, top.w, top.d)), key }; }
+      if (this.current?.key !== key) { if (this.current) this.r.remove(this.current.mesh); this.current = { mesh: this.r.upload(floorGeo(this.theme, n, top.w, top.d)), key }; }
       const y = n * H + (phase === 'ready' ? 0 : Math.max(0, 1 - s.since * DT * 6) * 0.5);
       items.push({ mesh: this.current.mesh, model: translate(c.x, y, c.z) });
       items.push({ mesh: this.frame, model: chain(translate(top.x, (n - 0.5) * H + 0.03, top.z), scale(top.w, 1, top.d)), tint: rgb('#FFE79A'), alpha: 0.55 + Math.sin(now * 5) * 0.2, glow: true });
@@ -219,7 +257,7 @@ export class TowerScene implements SoloScene<TowerState> {
       if (size > 0.03) {
         const w = alongX ? size : f.w, d = alongX ? f.d : size;
         const p: Vec3 = alongX ? [f.x + dir * (f.w + size) / 2, k * H, f.z] : [f.x, k * H, f.z + dir * (f.d + size) / 2];
-        this.falling.push({ mesh: this.r.upload(floorGeo(k, w, d, Math.min(w, d) < 0.35)), p, v: alongX ? [dir * 1.7, 0.6, 0] : [0, 0.6, dir * 1.7], spin: alongX ? [0, 0, -dir] : [dir, 0, 0], a: 0, life: 2400 });
+        this.falling.push({ mesh: this.r.upload(floorGeo(this.theme, k, w, d, Math.min(w, d) < 0.35)), p, v: alongX ? [dir * 1.7, 0.6, 0] : [0, 0.6, dir * 1.7], spin: alongX ? [0, 0, -dir] : [dir, 0, 0], a: 0, life: 2400 });
       }
       this.sparks.burst([f.x, y, f.z], 6, 2, [0.9, 0.85, 0.75]);
       this.onSound('place', k);

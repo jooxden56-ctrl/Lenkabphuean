@@ -9,18 +9,31 @@ const FRUIT = ['#FF8A1F', '#E5354A', '#FFD23F', '#7BC043', '#B0307A'];
 // ── ตัวละคร: หันหน้าไปทาง +z แยกชิ้นตามข้อต่อ ─────────────────────────
 export interface Rig { body: Geo; arm: Geo; thigh: Geo; shin: Geo; hip: number; hipX: number; shoulder: Vec3; knee: number }
 
-export function boy(): Rig {
-  const hoodie: Paint = { color: '#FFFFFF', tint: true, gloss: 0.25 }, skin = matte('#FFD2AE', 0.3), hair = matte('#5A3018', 0.45), short = matte('#2B3270', 0.2), white = matte('#FFFFFF', 0.5);
+/** outfit คือรหัสชุดจากร้าน ชุดธรรมดาใช้สีของผู้เล่น ชุดพิเศษเหลือสีของผู้เล่นไว้เป็นจุดเด่นให้แยกกันออก */
+export function hero(outfit = ''): Rig {
+  const mine: Paint = { color: '#FFFFFF', tint: true, gloss: 0.4 }, skin = matte('#FFD2AE', 0.3), hair = matte('#5A3018', 0.45), white = matte('#FFFFFF', 0.5);
+  const farmer = outfit === 'hero-farmer', ninja = outfit === 'hero-ninja', astro = outfit === 'hero-astro', royal = outfit === 'hero-royal';
+  const hoodie: Paint = farmer ? matte('#2C4F9E', 0.15) : ninja ? matte('#2B2D4A', 0.3) : astro ? matte('#F4F7FF', 0.7) : royal ? lacquer('#A3142A') : mine;
+  const short: Paint = farmer ? matte('#23407F', 0.15) : ninja ? matte('#23253E', 0.3) : astro ? matte('#E3E8F5', 0.7) : royal ? gold('#E8B040') : matte('#2B3270', 0.2);
+  const shoe: Paint = farmer ? wood('#8A5A34') : ninja ? matte('#15162A', 0.3) : astro ? mine : royal ? gold() : lacquer('#E5354A');
   const body = new Geo();
   body.at(scale(1, 1, 0.8)).lathe([[0, 0.55], [0.17, 0.55], [0.215, 0.6], [0.22, 0.7], [0.235, 0.86], [0.22, 0.98], [0.15, 1.07], [0, 1.09]], hoodie, 22).end();
   body.at(translate(0, 1.05, -0.03), rotate('x', -0.25), scale(1, 0.8, 1)).torus(0.15, 0.062, hoodie, 20).end();
   body.at(scale(1, 1, 0.82), translate(0, 0.57, 0)).torus(0.195, 0.03, white, 20).end();
   body.at(translate(0, 0.7, 0.155), rotate('x', 0.1)).box(0.24, 0.13, 0.05, hoodie, 0.025, 2).end();
   for (const s of [1, -1]) body.at(translate(s * 0.05, 0.94, 0.17)).cylinder(0.011, 0.11, white, 0.004, 6).end();
+  if (farmer) { // ผ้าขาวม้าคาดเอว
+    for (let k = 0; k < 14; k++) body.at(scale(1, 1, 0.85), rotate('y', (k / 14) * TAU), translate(0.215, 0.66, 0)).box(0.05, 0.085, 0.1, k & 1 ? mine : matte('#FFF3D0', 0.2), 0.015, 1).end();
+  }
+  if (ninja) for (const s of [1, -1]) body.at(translate(s * 0.07, 0.93, -0.27), rotate('z', s * 0.6)).box(0.045, 0.62, 0.05, lacquer('#15162A'), 0.015, 1).at(translate(0, 0.36, 0)).box(0.05, 0.16, 0.055, mine, 0.015, 1).end().end();
+  if (astro) { body.at(translate(0, 0.82, 0.17)).box(0.2, 0.13, 0.06, matte('#8FA3D0', 0.8), 0.02, 2).end(); for (const s of [-0.05, 0, 0.05]) body.at(translate(s, 0.83, 0.205)).sphere(0.016, glow(s ? '#FFB03A' : '#5AF0A0'), 7).end(); }
+  if (royal) { around(12, (a) => { body.at(translate(0, 1.0, 0), scale(1, 1, 0.85), rotate('y', a)); petal(body, gold(), 0.12, 0.31, 0.02, -0.12, 0.07, 0.02); body.end(); }); body.at(translate(0, 0.84, 0.2), scale(1, 1.2, 0.5)).sphere(0.045, jade('#3DF0A0'), 10).end(); }
   // เป้สะพายหลัง
-  body.at(translate(0, 0.83, -0.24)).box(0.32, 0.38, 0.17, lacquer('#FFC928'), 0.07, 3).end();
-  body.at(translate(0, 0.76, -0.33)).box(0.22, 0.17, 0.06, lacquer('#FF8A1F'), 0.025, 2).end();
-  body.at(translate(0, 1.03, -0.24), rotate('x', Math.PI / 2)).torus(0.045, 0.014, matte('#8A4A16'), 12).end();
+  if (astro) { body.at(translate(0, 0.86, -0.25)).box(0.36, 0.46, 0.2, matte('#DDE4F2', 0.7), 0.07, 3).end(); for (const s of [1, -1]) body.at(translate(s * 0.1, 0.62, -0.27)).cylinder(0.06, 0.4, mine, 0.03, 12).end(); }
+  else if (!ninja && !royal) { body.at(translate(0, 0.83, -0.24)).box(0.32, 0.38, 0.17, farmer ? wood('#D9A65B') : lacquer('#FFC928'), 0.07, 3).end();
+  body.at(translate(0, 0.76, -0.33)).box(0.22, 0.17, 0.06, farmer ? wood('#B9803E') : lacquer('#FF8A1F'), 0.025, 2).end(); }
+  if (royal) body.surface(10, 12, mine, (u, v) => { const x = (u - 0.5) * (0.36 + v * 0.3); return [x, 1.04 - v * 0.72, -0.2 - v * 0.16 - Math.sin(u * 14) * 0.015 * v]; }, (_u, _v, p) => [p[0], p[1], p[2] + 1]);
+  if (!ninja && !royal && !astro) body.at(translate(0, 1.03, -0.24), rotate('x', Math.PI / 2)).torus(0.045, 0.014, matte('#8A4A16'), 12).end();
   // หัวโตแบบการ์ตูน
   body.at(translate(0, 1.38, 0.01));
   body.at(scale(1.02, 0.96, 0.95)).sphere(0.29, skin, 28).end();
@@ -40,6 +53,19 @@ export function boy(): Rig {
   for (let i = 0; i < 7; i++) { const a = (i - 3) * 0.32; tuft(Math.sin(a) * 0.25, 0.17 - Math.abs(a) * 0.05, Math.cos(a) * 0.22, 2.3, -a * 0.9, 0.078, 0.15); }
   for (let i = 0; i < 11; i++) { const a = i * 2.4, d = 0.05 + (i % 4) * 0.045; tuft(Math.cos(a) * d, 0.24 - d * 0.5, Math.sin(a) * d - 0.05, Math.sin(a) * 0.7 - 0.25, -Math.cos(a) * 0.7, 0.085, 0.17); }
   for (let i = 0; i < 6; i++) { const a = Math.PI + (i - 2.5) * 0.42; tuft(Math.sin(a) * 0.24, -0.08, Math.cos(a) * 0.24 - 0.03, -2.5, -Math.sin(a) * 0.5, 0.08, 0.16); }
+  if (farmer) body.at(translate(0, 0.2, 0), rotate('x', -0.1)).lathe([[0.5, 0], [0.49, 0.03], [0.3, 0.13], [0.17, 0.22], [0.16, 0.29], [0, 0.31]], matte('#E8CC88', 0.2), 28).lathe([[0.17, 0.215], [0.178, 0.25], [0.165, 0.275]], mine, 24).lathe([[0, 0.02], [0.49, -0.005]], matte('#C9A25B'), 28).end();
+  if (ninja) {
+    body.at(scale(1.08, 1.02, 1.04)).lathe([[0.2, -0.24], [0.27, -0.14], [0.292, -0.035], [0.29, -0.03]], matte('#2B2D4A', 0.3), 26).end();
+    body.at(translate(0, 0.13, 0)).lathe([[0.285, -0.035], [0.3, 0], [0.285, 0.04]], mine, 26).end();
+    for (const s of [1, -1]) body.tube((t) => [s * (0.03 + t * 0.12), 0.13 - t * 0.14 + Math.sin(t * 5) * 0.03, -0.29 - t * 0.28], (t) => 0.034 - t * 0.012, mine, 12, 6);
+  }
+  if (astro) { body.lathe([[0.31, -0.24], [0.35, -0.2], [0.31, -0.16]], gold('#C9D6EE'), 26); body.at(translate(0, 0.02, -0.12), scale(1.12, 1.08, 1)).sphere(0.32, matte('#F4F7FF', 0.8), 26).end(); for (const s of [1, -1]) body.at(translate(s * 0.36, 0.02, -0.02), rotate('z', Math.PI / 2), translate(0, -0.03, 0)).cylinder(0.085, 0.06, mine, 0.02, 16).end(); }
+  if (royal) {
+    const tiers: [number, number][] = [[0.27, 0.12], [0.305, 0.14], [0.305, 0.19], [0.26, 0.21]];
+    for (let k = 0; k < 5; k++) { const r = 0.23 * (1 - k / 5.6) ** 1.2, y = 0.22 + k * 0.07; tiers.push([r, y], [r * 1.13, y + 0.015], [r * 1.13, y + 0.032], [r * 0.85, y + 0.055]); }
+    body.lathe([...tiers, [0.02, 0.6], [0.01, 0.8], [0, 0.82]], gold(), 24);
+    around(9, (a, i) => { body.at(rotate('y', a), translate(0.3, 0.17, 0)).sphere(0.026, jade(i & 1 ? '#3DF0A0' : '#FF4A5E'), 8).end(); body.at(rotate('y', a + 0.35), translate(0.285, 0.18, 0), rotate('z', -0.2), rotate('y', Math.PI / 2)); kranok(body, 0.14, 0.02, gold('#FFD777')); body.end(); });
+  }
   body.end();
   const arm = new Geo();
   arm.sphere(0.075, hoodie, 12).at(translate(0, -0.2, 0)).lathe([[0.06, 0], [0.068, 0.1], [0.075, 0.2]], hoodie, 12).sphere(0.062, hoodie, 12).at(rotate('x', -1.5), translate(0, -0.17, 0)).lathe([[0.052, 0], [0.06, 0.03], [0.058, 0.17]], hoodie, 12).at(translate(0, -0.035, 0)).sphere(0.056, skin, 12).end().end().end();
@@ -47,7 +73,7 @@ export function boy(): Rig {
   thigh.sphere(0.1, short, 12).at(translate(0, -0.27, 0)).lathe([[0, 0.02], [0.098, 0.02], [0.105, 0.05], [0.1, 0.27]], short, 14).at(translate(0, -0.02, 0)).cylinder(0.056, 0.08, skin, 0.01, 10).end().end();
   const shin = new Geo();
   shin.sphere(0.055, skin, 10).at(translate(0, -0.25, 0)).cylinder(0.052, 0.25, skin, 0.01, 10).cylinder(0.06, 0.1, white, 0.012, 12).end();
-  shin.at(translate(0, -0.265, 0.045)).box(0.13, 0.09, 0.26, lacquer('#E5354A'), 0.044, 3).end().at(translate(0, -0.312, 0.045)).box(0.14, 0.035, 0.28, white, 0.017, 2).end();
+  shin.at(translate(0, -0.265, 0.045)).box(0.13, 0.09, 0.26, shoe, 0.044, 3).end().at(translate(0, -0.312, 0.045)).box(0.14, 0.035, 0.28, white, 0.017, 2).end();
   return { body, arm, thigh, shin, hip: 0.63, hipX: 0.1, shoulder: [0.245, 0.98, 0], knee: 0.29 };
 }
 

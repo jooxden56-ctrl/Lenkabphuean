@@ -24,7 +24,7 @@ export function HosGame({ players, meId }: GameProps) {
   const view = useStore((s) => s.game!.view) as HosView;
   const me = view.players.findIndex((p) => p.id === meId);
   const now = useClock(200);
-  const { canvas, scene, life, failed } = useScene((el) => new HosScene(el, view.theme, playSound));
+  const { canvas, scene, life, failed } = useScene((el) => new HosScene(el, view.theme, view.players.map((p) => players.find((x) => x.user.id === p.id)?.user.look.hos), playSound));
   const [selected, setSelected] = useState<number | null>(null);
   const [mute, setMute] = useState(isMuted);
   const [intro, setIntro] = useState(true);
@@ -104,7 +104,7 @@ export function HosGame({ players, meId }: GameProps) {
           const u = person(i), on = view.phase === 'play' && view.turn === i, rest = view.board.filter((c) => sideOf(c) === (i as Side)).length;
           return (
             <div key={p.id} className={`xo-side ${on ? 'on' : ''} ${p.absent || p.left ? 'away' : ''}`}>
-              <span className="xo-ring" style={{ '--t': on ? left : 0, '--c': left < 0.25 ? '#FF5B6B' : PLAYER_COLORS[u?.color ?? 0] } as CSSProperties}>{u && <Avatar avatar={u.user.avatar} color={u.color} size={46} />}</span>
+              <span className="xo-ring" style={{ '--t': on ? left : 0, '--c': left < 0.25 ? '#FF5B6B' : PLAYER_COLORS[u?.color ?? 0] } as CSSProperties}>{u && <Avatar avatar={u.user.avatar} frame={u.user.look.frame} color={u.color} size={46} />}</span>
               <div><b>{name(i)}</b><span className="xo-pips"><i className="hos-ink" style={{ background: INK[view.theme][i] }} />เหลือ {rest} ตัว</span></div>
             </div>
           );

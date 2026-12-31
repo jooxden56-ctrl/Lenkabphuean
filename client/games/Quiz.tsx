@@ -39,7 +39,7 @@ export function QuizGame({ players, meId }: GameProps) {
           const u = players.find((x) => x.user.id === p.id);
           return (
             <li key={p.id} className={`${p.id === meId ? 'mine' : ''} ${p.left || p.absent ? 'away' : ''} ${p.answered && open ? 'answered' : ''}`}>
-              {u && <Avatar avatar={u.user.avatar} color={u.color} size={48} />}
+              {u && <Avatar avatar={u.user.avatar} frame={u.user.look.frame} color={u.color} size={48} />}
               <b>{p.id === meId ? 'คุณ' : u?.user.displayName ?? 'ออกแล้ว'}</b>
               <span>{p.score.toLocaleString()}</span>
               <small>{p.left ? 'ออกแล้ว' : p.absent ? 'หลุด' : open && p.answered ? 'ตอบแล้ว' : p.gained ? `+${p.gained}` : p.streak > 1 ? `ถูก ${p.streak} ข้อติด` : ''}</small>

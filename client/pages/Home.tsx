@@ -1,8 +1,10 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import type { GameMeta, RoomView } from '../../shared/types.ts';
+import { BOT_LEVELS, type GameMeta, type RoomView } from '../../shared/types.ts';
 import { report, send, useStore, watchLobby } from '../store.ts';
 import { go } from '../router.ts';
-import { Button } from '../ui/kit.tsx';
+import { Button, Link, Modal } from '../ui/kit.tsx';
+import { AppCard } from '../ui/app.tsx';
+import { Today } from './Daily.tsx';
 import { gameArt } from '../ui/art.tsx';
 import { SOLO, type SoloMeta } from '../../shared/solo/index.ts';
 
@@ -23,7 +25,10 @@ export function Hero({ children, wide = '/art/hero.webp' }: { children?: ReactNo
   );
 }
 
+const BOT_NOTES = { easy: 'เดินพลาดบ่อย เหมาะกับคนเพิ่งหัด', medium: 'มองล่วงหน้าไม่กี่ตา', hard: 'มองไกลและไม่ค่อยพลาด' };
 function GameTile({ game }: { game: GameMeta }) {
+  const [levels, setLevels] = useState(false);
+  const bot = (level?: string) => enter('room:bot', { gameId: game.id, level });
   return (
     <article className="game">
       <img src={gameArt(game.id).image} alt="" width="800" height="560" />
@@ -33,7 +38,14 @@ function GameTile({ game }: { game: GameMeta }) {
         <span className="pill">{game.minPlayers === game.maxPlayers ? game.maxPlayers : `${game.minPlayers}–${game.maxPlayers}`} คน</span>
         <Button kind="play" onClick={() => enter('room:create', { gameId: game.id })}>สร้างห้อง</Button>
         <Button kind="plain" onClick={() => enter('room:quick', { gameId: game.id })}>หาคู่เล่น</Button>
+        {game.bots && <Button kind="plain" onClick={() => (game.bots === 'skill' ? setLevels(true) : bot())}>เล่นกับบอท</Button>}
       </div>
+      {levels && (
+        <Modal title={`${game.name} กับบอท`} onClose={() => setLevels(false)}>
+          {BOT_LEVELS.map((b, i) => <Button key={b.value} kind={(['go', 'main', 'danger'] as const)[i]} onClick={() => bot(b.value)}><span className="bot-level"><b>{b.label}</b><small>{BOT_NOTES[b.value]}</small></span></Button>)}
+          <Button kind="quiet" onClick={() => setLevels(false)}>ปิด</Button>
+        </Modal>
+      )}
     </article>
   );
 }
@@ -52,6 +64,7 @@ function SoloTile({ game }: { game: SoloMeta }) {
 export function Home() {
   const games = useStore((s) => s.games);
   const lobby = useStore((s) => s.lobby);
+  const recovery = useStore((s) => s.me!.hasRecovery), username = useStore((s) => s.me!.username);
   const [code, setCode] = useState('');
   useEffect(() => { watchLobby(true); return () => watchLobby(false); }, []);
   const join = (e: FormEvent) => {
@@ -67,6 +80,9 @@ export function Home() {
           <button className="btn btn-main" type="submit" disabled={code.length !== 5}>เข้าห้อง</button>
         </form>
       </Hero>
+      {!recovery && <div className="return warn"><span>บัญชีนี้ยังไม่มีรหัสกู้ ถ้าลืมรหัสผ่านจะเข้าไม่ได้อีก</span><Link to={`/u/${username}`} className="btn btn-main">สร้างรหัสกู้</Link></div>}
+      <Today />
+      <AppCard />
       <h2 className="section-title">เล่นกับเพื่อน</h2>
       <div className="games">{games.map((g) => <GameTile key={g.id} game={g} />)}</div>
       <h2 className="section-title">เล่นคนเดียว</h2>

@@ -40,7 +40,7 @@ export function LeaderboardPage() {
             {rows.map((r) => (
               <tr key={r.user.id} className={`${r.user.id === me.id ? 'mine' : ''} rank-${r.rank}`}>
                 <td><span className="place">{r.rank}</span></td>
-                <td><Link to={`/u/${r.user.username}`} className="who"><Avatar avatar={r.user.avatar} size={36} /><b>{r.user.displayName}</b></Link></td>
+                <td><Link to={`/u/${r.user.username}`} className="who"><Avatar avatar={r.user.avatar} frame={r.user.look.frame} size={36} /><b>{r.user.displayName}</b></Link></td>
                 <td>{r.wins}</td><td>{r.played}</td><td><b>{period === 'all' ? r.value : signed(r.value)}</b></td>
               </tr>
             ))}

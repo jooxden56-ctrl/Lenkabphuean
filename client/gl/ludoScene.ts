@@ -7,7 +7,7 @@ interface Pawn { from: Point; to: Point; start: number; duration: number; hop: n
 
 const ROLL_MS = 850;
 /** หมุนให้แต้มที่ออกหงายขึ้น หน้าตรงข้ามรวมกันได้ 7 */
-const FACE_UP: Record<number, Mat4> = {
+export const FACE_UP: Record<number, Mat4> = {
   1: rotate('x', 0), 6: rotate('x', Math.PI), 2: rotate('x', Math.PI / 2), 5: rotate('x', -Math.PI / 2), 3: rotate('z', Math.PI / 2), 4: rotate('z', -Math.PI / 2),
 };
 const PIPS: Record<number, [number, number][]> = {
@@ -20,7 +20,7 @@ function pawnGeo() {
   const ball = Array.from({ length: 9 }, (_, i): [number, number] => { const a = -0.95 + (i / 8) * (Math.PI / 2 + 0.95); return [Math.cos(a) * 0.2, 0.83 + Math.sin(a) * 0.2]; });
   return new Geo().lathe([[0, 0], [0.33, 0], [0.36, 0.03], [0.36, 0.09], [0.31, 0.14], [0.24, 0.19], [0.17, 0.32], [0.125, 0.48], [0.115, 0.57], [0.18, 0.6], [0.18, 0.645], ...ball], p, 28);
 }
-function diceGeo() {
+export function diceGeo() {
   const g = new Geo().box(1, 1, 1, { color: '#FFFFFF', gloss: 1 }, 0.2, 5);
   for (const [face, spots] of Object.entries(PIPS)) {
     const up = FACE_UP[Number(face)];

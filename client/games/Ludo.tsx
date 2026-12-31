@@ -111,7 +111,7 @@ export function LudoGame({ players, meId }: GameProps) {
           const at = plate(p.arm), u = info(p.id);
           return at && u && (
             <div key={p.id} className={`plate ${p === turn ? 'on' : ''} ${p.left || p.absent ? 'away' : ''}`} style={{ left: `clamp(34px, ${at.x}px, calc(100% - 34px))`, top: `clamp(26px, ${at.y}px, calc(100% - 34px))`, '--c': colorOf(p.id) } as React.CSSProperties}>
-              <Avatar avatar={u.user.avatar} color={u.color} size={46} /><b>{p.id === meId ? 'คุณ' : u.user.displayName}</b>
+              <Avatar avatar={u.user.avatar} frame={u.user.look.frame} color={u.color} size={46} /><b>{p.id === meId ? 'คุณ' : u.user.displayName}</b>
             </div>
           );
         })}
